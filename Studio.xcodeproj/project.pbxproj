@@ -1,0 +1,99 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+/* Begin PBXBuildFile section */
+		A10000000000000000000001 /* StudioApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* StudioApp.swift */; };
+		A10000000000000000000002 /* DiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* DiscoverView.swift */; };
+		A10000000000000000000003 /* WallpaperCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* WallpaperCard.swift */; };
+		A10000000000000000000004 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* Library.swift */; };
+		A10000000000000000000005 /* Wallpaper.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* Wallpaper.swift */; };
+		A10000000000000000000006 /* DesktopEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* DesktopEngine.swift */; };
+		A10000000000000000000007 /* CommunityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000008 /* CommunityView.swift */; };
+		A10000000000000000000008 /* WallhavenProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* WallhavenProvider.swift */; };
+		A10000000000000000000009 /* StudioSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* StudioSettingsView.swift */; };
+		A10000000000000000000010 /* starter-wallpapers.json in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* starter-wallpapers.json */; };
+		A10000000000000000000011 /* StarterCatalogue.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* StarterCatalogue.swift */; };
+		A10000000000000000000012 /* StarterCatalogueSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013 /* StarterCatalogueSection.swift */; };
+		A10000000000000000000013 /* WidgetSharedData.swift in Studio */ = {isa = PBXBuildFile; fileRef = A20000000000000000000014 /* WidgetSharedData.swift */; };
+		A10000000000000000000014 /* StudioWidgets.swift in Widgets */ = {isa = PBXBuildFile; fileRef = A20000000000000000000015 /* StudioWidgets.swift */; };
+		A10000000000000000000015 /* WidgetSharedData.swift in Widgets */ = {isa = PBXBuildFile; fileRef = A20000000000000000000014 /* WidgetSharedData.swift */; };
+		A10000000000000000000016 /* Wallpaper.swift in Widgets */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* Wallpaper.swift */; };
+		A10000000000000000000017 /* StudioWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A20000000000000000000016 /* StudioWidgets.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+/* Begin PBXFileReference section */
+		A20000000000000000000001 /* StudioApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioApp.swift; sourceTree = "<group>"; };
+		A20000000000000000000002 /* DiscoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverView.swift; sourceTree = "<group>"; };
+		A20000000000000000000003 /* WallpaperCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperCard.swift; sourceTree = "<group>"; };
+		A20000000000000000000004 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
+		A20000000000000000000005 /* Wallpaper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wallpaper.swift; sourceTree = "<group>"; };
+		A20000000000000000000006 /* DesktopEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopEngine.swift; sourceTree = "<group>"; };
+		A20000000000000000000007 /* Studio.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Studio.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000008 /* CommunityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunityView.swift; sourceTree = "<group>"; };
+		A20000000000000000000009 /* WallhavenProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallhavenProvider.swift; sourceTree = "<group>"; };
+		A20000000000000000000010 /* StudioSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioSettingsView.swift; sourceTree = "<group>"; };
+		A20000000000000000000011 /* starter-wallpapers.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "starter-wallpapers.json"; sourceTree = "<group>"; };
+		A20000000000000000000012 /* StarterCatalogue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarterCatalogue.swift; sourceTree = "<group>"; };
+		A20000000000000000000013 /* StarterCatalogueSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarterCatalogueSection.swift; sourceTree = "<group>"; };
+		A20000000000000000000014 /* WidgetSharedData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSharedData.swift; sourceTree = "<group>"; };
+		A20000000000000000000015 /* StudioWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioWidgets.swift; sourceTree = "<group>"; };
+		A20000000000000000000016 /* StudioWidgets.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = StudioWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000017 /* StudioWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = StudioWidgets.entitlements; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+/* Begin PBXFrameworksBuildPhase section */
+		A30000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A30000000000000000000002 /* Widget Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+/* Begin PBXGroup section */
+		A40000000000000000000001 = {isa = PBXGroup; children = (A40000000000000000000002 /* Sources */, A40000000000000000000003 /* Products */, ); sourceTree = "<group>"; };
+		A40000000000000000000002 /* Sources */ = {isa = PBXGroup; children = (A40000000000000000000004 /* App */, A40000000000000000000005 /* Discover */, A40000000000000000000006 /* MediaLibrary */, A40000000000000000000007 /* WallpaperEngine */, A40000000000000000000008 /* Community */, A40000000000000000000009 /* Settings */, A40000000000000000000010 /* Resources */, A40000000000000000000011 /* Widgets */, ); path = Sources/Studio; sourceTree = SOURCE_ROOT; };
+		A40000000000000000000003 /* Products */ = {isa = PBXGroup; children = (A20000000000000000000007 /* Studio.app */, A20000000000000000000016 /* StudioWidgets.appex */, ); name = Products; sourceTree = "<group>"; };
+		A40000000000000000000004 /* App */ = {isa = PBXGroup; children = (A20000000000000000000001 /* StudioApp.swift */, ); path = App; sourceTree = "<group>"; };
+		A40000000000000000000005 /* Discover */ = {isa = PBXGroup; children = (A20000000000000000000002 /* DiscoverView.swift */, A20000000000000000000003 /* WallpaperCard.swift */, A20000000000000000000012 /* StarterCatalogue.swift */, A20000000000000000000013 /* StarterCatalogueSection.swift */, ); path = Features/Discover; sourceTree = "<group>"; };
+		A40000000000000000000006 /* MediaLibrary */ = {isa = PBXGroup; children = (A20000000000000000000004 /* Library.swift */, A20000000000000000000005 /* Wallpaper.swift */, ); path = MediaLibrary; sourceTree = "<group>"; };
+		A40000000000000000000007 /* WallpaperEngine */ = {isa = PBXGroup; children = (A20000000000000000000006 /* DesktopEngine.swift */, ); path = WallpaperEngine; sourceTree = "<group>"; };
+		A40000000000000000000008 /* Community */ = {isa = PBXGroup; children = (A20000000000000000000008 /* CommunityView.swift */, A20000000000000000000009 /* WallhavenProvider.swift */, ); path = Sources/Studio/Features/Community; sourceTree = SOURCE_ROOT; };
+		A40000000000000000000009 /* Settings */ = {isa = PBXGroup; children = (A20000000000000000000010 /* StudioSettingsView.swift */, ); path = Sources/Studio/Features/Settings; sourceTree = SOURCE_ROOT; };
+		A40000000000000000000010 /* Resources */ = {isa = PBXGroup; children = (A20000000000000000000011 /* starter-wallpapers.json */, ); path = Resources; sourceTree = SOURCE_ROOT; };
+		A40000000000000000000011 /* Widgets */ = {isa = PBXGroup; children = (A20000000000000000000014 /* WidgetSharedData.swift */, A20000000000000000000015 /* StudioWidgets.swift */, A20000000000000000000017 /* StudioWidgets.entitlements */, ); path = Sources/Studio/Widgets; sourceTree = SOURCE_ROOT; };
+/* End PBXGroup section */
+/* Begin PBXSourcesBuildPhase section */
+		A50000000000000000000001 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001, A10000000000000000000002, A10000000000000000000003, A10000000000000000000004, A10000000000000000000005, A10000000000000000000006, A10000000000000000000007, A10000000000000000000008, A10000000000000000000009, A10000000000000000000011, A10000000000000000000012, A10000000000000000000013, ); runOnlyForDeploymentPostprocessing = 0; };
+		A50000000000000000000002 /* Widget Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000014, A10000000000000000000015, A10000000000000000000016, ); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+/* Begin PBXResourcesBuildPhase section */
+		A60000000000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000010 /* starter-wallpapers.json in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
+		A60000000000000000000002 /* Embed App Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (A10000000000000000000017 /* StudioWidgets.appex in Embed App Extensions */, ); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+		A60000000000000000000003 /* Widget Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+/* Begin PBXNativeTarget section */
+		A70000000000000000000001 /* Studio */ = {isa = PBXNativeTarget; buildConfigurationList = A90000000000000000000002 /* Build configuration list for PBXNativeTarget "Studio" */; buildPhases = (A50000000000000000000001 /* Sources */, A30000000000000000000001 /* Frameworks */, A60000000000000000000001 /* Resources */, A60000000000000000000002 /* Embed App Extensions */, ); buildRules = (); dependencies = (B20000000000000000000002 /* PBXTargetDependency */, ); name = Studio; productName = Studio; productReference = A20000000000000000000007 /* Studio.app */; productType = "com.apple.product-type.application"; };
+		A70000000000000000000002 /* StudioWidgets */ = {isa = PBXNativeTarget; buildConfigurationList = C00000000000000000000001 /* Build configuration list for PBXNativeTarget "StudioWidgets" */; buildPhases = (A50000000000000000000002 /* Widget Sources */, A30000000000000000000002 /* Widget Frameworks */, A60000000000000000000003 /* Widget Resources */, ); buildRules = (); dependencies = (); name = StudioWidgets; productName = StudioWidgets; productReference = A20000000000000000000016 /* StudioWidgets.appex */; productType = "com.apple.product-type.app-extension"; };
+/* End PBXNativeTarget section */
+/* Begin PBXTargetDependency section */
+		B20000000000000000000002 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = A70000000000000000000002 /* StudioWidgets */; targetProxy = B20000000000000000000001 /* PBXContainerItemProxy */; };
+/* End PBXTargetDependency section */
+/* Begin PBXContainerItemProxy section */
+		B20000000000000000000001 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = A80000000000000000000001 /* Project object */; proxyType = 1; remoteGlobalIDString = A70000000000000000000002; remoteInfo = StudioWidgets; };
+/* End PBXContainerItemProxy section */
+/* Begin PBXProject section */
+		A80000000000000000000001 /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2720; TargetAttributes = {A70000000000000000000001 = {CreatedOnToolsVersion = 27.2; }; A70000000000000000000002 = {CreatedOnToolsVersion = 27.2; }; }; }; buildConfigurationList = A90000000000000000000001 /* Build configuration list for PBXProject "Studio" */; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = A40000000000000000000001; productRefGroup = A40000000000000000000003 /* Products */; projectDirPath = ""; projectRoot = ""; targets = (A70000000000000000000001 /* Studio */, A70000000000000000000002 /* StudioWidgets */, ); };
+/* End PBXProject section */
+/* Begin XCBuildConfiguration section */
+		A90000000000000000000003 /* Debug project */ = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; MACOSX_DEPLOYMENT_TARGET = 14.0; SDKROOT = macosx; SWIFT_VERSION = 6.0; }; name = Debug; };
+		A90000000000000000000004 /* Release project */ = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; MACOSX_DEPLOYMENT_TARGET = 14.0; SDKROOT = macosx; SWIFT_VERSION = 6.0; }; name = Release; };
+		A90000000000000000000005 /* Debug target */ = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_ENTITLEMENTS = Sources/Studio/App/Studio.entitlements; CODE_SIGN_STYLE = Automatic; ENABLE_APP_SANDBOX = YES; ENABLE_HARDENED_RUNTIME = YES; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_LSUIElement = YES; INFOPLIST_KEY_NSPrincipalClass = NSApplication; MACOSX_DEPLOYMENT_TARGET = 14.0; PRODUCT_BUNDLE_IDENTIFIER = com.studio.desktop; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 6.0; SWIFT_STRICT_CONCURRENCY = complete; }; name = Debug; };
+		A90000000000000000000006 /* Release target */ = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_ENTITLEMENTS = Sources/Studio/App/Studio.entitlements; CODE_SIGN_STYLE = Automatic; ENABLE_APP_SANDBOX = YES; ENABLE_HARDENED_RUNTIME = YES; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_LSUIElement = YES; INFOPLIST_KEY_NSPrincipalClass = NSApplication; MACOSX_DEPLOYMENT_TARGET = 14.0; PRODUCT_BUNDLE_IDENTIFIER = com.studio.desktop; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 6.0; SWIFT_STRICT_CONCURRENCY = complete; }; name = Release; };
+/* End XCBuildConfiguration section */
+/* Begin XCConfigurationList section */
+		A90000000000000000000001 /* Build configuration list for PBXProject "Studio" */ = {isa = XCConfigurationList; buildConfigurations = (A90000000000000000000003, A90000000000000000000004, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A90000000000000000000002 /* Build configuration list for PBXNativeTarget "Studio" */ = {isa = XCConfigurationList; buildConfigurations = (A90000000000000000000005, A90000000000000000000006, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		C00000000000000000000001 /* Build configuration list for PBXNativeTarget "StudioWidgets" */ = {isa = XCConfigurationList; buildConfigurations = (B10000000000000000000001, B10000000000000000000002, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		B10000000000000000000001 /* Debug widget */ = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = Sources/Studio/Widgets/StudioWidgets.entitlements; CODE_SIGN_STYLE = Automatic; ENABLE_APP_SANDBOX = YES; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = Sources/Studio/Widgets/Info.plist; MACOSX_DEPLOYMENT_TARGET = 14.0; PRODUCT_BUNDLE_IDENTIFIER = com.studio.desktop.widgets; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_STRICT_CONCURRENCY = complete; SWIFT_VERSION = 6.0; }; name = Debug; };
+		B10000000000000000000002 /* Release widget */ = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = Sources/Studio/Widgets/StudioWidgets.entitlements; CODE_SIGN_STYLE = Automatic; ENABLE_APP_SANDBOX = YES; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = Sources/Studio/Widgets/Info.plist; MACOSX_DEPLOYMENT_TARGET = 14.0; PRODUCT_BUNDLE_IDENTIFIER = com.studio.desktop.widgets; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_STRICT_CONCURRENCY = complete; SWIFT_VERSION = 6.0; }; name = Release; };
+/* End XCConfigurationList section */
+	};
+	rootObject = A80000000000000000000001 /* Project object */;
+}

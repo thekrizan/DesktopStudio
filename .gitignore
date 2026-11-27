@@ -1,0 +1,15 @@
+.build/
+.build-cache/
+DerivedData/
+.derivedData/
+.swiftpm/
+ReferenceSources/
+ImportedMedia/
+UserData/
+*.xcuserstate
+.DS_Store
+*.xcuserdatad/
+*.mobileprovision
+*.p12
+*.pem
+*.key

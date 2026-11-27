@@ -1,0 +1,476 @@
+{
+  "schemaVersion": 1,
+  "source": "Wikimedia Commons",
+  "sourcePolicy": "Each entry links to its Commons file page. Assets are fetched only after an explicit Add to Library action. Studio validates imported media and records its SHA-256 for duplicate detection; the catalogue does not pin upstream digests.",
+  "items": [
+    {
+      "id": "commons-lake-mountain-landscape",
+      "title": "Lake Mountain Landscape",
+      "description": "A still lake and mountain range photographed in natural light.",
+      "category": "Nature",
+      "tags": [
+        "lake",
+        "mountain",
+        "reflection"
+      ],
+      "creator": "Bonnie Moreland",
+      "sourceName": "Wikimedia Commons",
+      "sourcePageURL": "https://commons.wikimedia.org/wiki/File:Lake_Mountain_Landscape.jpg",
+      "directMediaURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Lake_Mountain_Landscape.jpg",
+      "licenseName": "CC0 1.0",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution": "Bonnie Moreland, Lake Mountain Landscape, via Wikimedia Commons. Dedicated under CC0 1.0.",
+      "mediaType": "Still",
+      "resolution": {
+        "width": 5184,
+        "height": 3456
+      },
+      "aspectRatio": "3:2",
+      "duration": null,
+      "frameRate": null,
+      "codec": "JPEG",
+      "fileSize": 2915869,
+      "sha256": null,
+      "posterURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Lake_Mountain_Landscape.jpg?width=1200",
+      "downloadStatus": "available"
+    },
+    {
+      "id": "commons-landscape-mountains-nature-lake",
+      "title": "Mountain Lake Reflection",
+      "description": "A broad mountain landscape reflected across a still lake.",
+      "category": "Nature",
+      "tags": [
+        "mountain",
+        "lake",
+        "reflection"
+      ],
+      "creator": "Pixel.la Free Stock Photos",
+      "sourceName": "Wikimedia Commons",
+      "sourcePageURL": "https://commons.wikimedia.org/wiki/File:Landscape-mountains-nature-lake_(24326735085).jpg",
+      "directMediaURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Landscape-mountains-nature-lake_(24326735085).jpg",
+      "licenseName": "CC0 1.0",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution": "Pixel.la Free Stock Photos, via Wikimedia Commons. Dedicated under CC0 1.0.",
+      "mediaType": "Still",
+      "resolution": {
+        "width": 5966,
+        "height": 3978
+      },
+      "aspectRatio": "3:2",
+      "duration": null,
+      "frameRate": null,
+      "codec": "JPEG",
+      "fileSize": null,
+      "sha256": null,
+      "posterURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Landscape-mountains-nature-lake_(24326735085).jpg?width=1200",
+      "downloadStatus": "available"
+    },
+    {
+      "id": "commons-landscape-forest",
+      "title": "Morning Forest",
+      "description": "Early morning light through a forest in Orchha, Madhya Pradesh.",
+      "category": "Nature",
+      "tags": [
+        "forest",
+        "morning",
+        "India"
+      ],
+      "creator": "Hanson991990",
+      "sourceName": "Wikimedia Commons",
+      "sourcePageURL": "https://commons.wikimedia.org/wiki/File:LANDSCAPE_FOREST.jpg",
+      "directMediaURL": "https://commons.wikimedia.org/wiki/Special:FilePath/LANDSCAPE_FOREST.jpg",
+      "licenseName": "CC BY-SA 4.0",
+      "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "attribution": "Hanson991990, LANDSCAPE FOREST, via Wikimedia Commons, CC BY-SA 4.0.",
+      "mediaType": "Still",
+      "resolution": {
+        "width": 6016,
+        "height": 4000
+      },
+      "aspectRatio": "3:2",
+      "duration": null,
+      "frameRate": null,
+      "codec": "JPEG",
+      "fileSize": 6719628,
+      "sha256": null,
+      "posterURL": "https://commons.wikimedia.org/wiki/Special:FilePath/LANDSCAPE_FOREST.jpg?width=1200",
+      "downloadStatus": "available"
+    },
+    {
+      "id": "commons-mountain-reflection-alpine-lake",
+      "title": "Alpine Lake at First Light",
+      "description": "Mountains reflected in a lake in Lötschental, Switzerland.",
+      "category": "Nature",
+      "tags": [
+        "Alps",
+        "lake",
+        "reflection"
+      ],
+      "creator": "Sabrina Schreiber",
+      "sourceName": "Wikimedia Commons",
+      "sourcePageURL": "https://commons.wikimedia.org/wiki/File:Mountain_Reflection_on_Alpine_Lake.jpg",
+      "directMediaURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Mountain_Reflection_on_Alpine_Lake.jpg",
+      "licenseName": "CC BY-SA 4.0",
+      "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "attribution": "Sabrina Schreiber, Mountain Reflection on Alpine Lake, via Wikimedia Commons, CC BY-SA 4.0.",
+      "mediaType": "Still",
+      "resolution": {
+        "width": 4000,
+        "height": 3000
+      },
+      "aspectRatio": "4:3",
+      "duration": null,
+      "frameRate": null,
+      "codec": "JPEG",
+      "fileSize": null,
+      "sha256": null,
+      "posterURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Mountain_Reflection_on_Alpine_Lake.jpg?width=1200",
+      "downloadStatus": "available"
+    },
+    {
+      "id": "commons-hubble-nebulae",
+      "title": "Nebulae, Hubble Space Telescope",
+      "description": "A Hubble Space Telescope image credited to NASA, ESA and the Hubble SM4 ERO Team.",
+      "category": "Space",
+      "tags": [
+        "nebula",
+        "Hubble",
+        "NASA",
+        "ESA"
+      ],
+      "creator": "NASA, ESA, and the Hubble SM4 ERO Team",
+      "sourceName": "Wikimedia Commons",
+      "sourcePageURL": "https://commons.wikimedia.org/wiki/File:Nebulae_Hubble_NASA.jpg",
+      "directMediaURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Nebulae_Hubble_NASA.jpg",
+      "licenseName": "Public domain (NASA/ESA Hubble material)",
+      "licenseURL": "https://commons.wikimedia.org/wiki/File:Nebulae_Hubble_NASA.jpg",
+      "attribution": "NASA, STScI and ESA. Credit the source; see the file page for the Hubble material terms.",
+      "mediaType": "Still",
+      "resolution": {
+        "width": 1258,
+        "height": 1280
+      },
+      "aspectRatio": "629:640",
+      "duration": null,
+      "frameRate": null,
+      "codec": "JPEG",
+      "fileSize": null,
+      "sha256": null,
+      "posterURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Nebulae_Hubble_NASA.jpg?width=1200",
+      "downloadStatus": "available"
+    },
+    {
+      "id": "commons-earth-moon-apollo8",
+      "title": "Earth and Moon",
+      "description": "Earth and Moon as photographed during the Apollo 8 mission.",
+      "category": "Space",
+      "tags": [
+        "Earth",
+        "Moon",
+        "Apollo 8",
+        "NASA"
+      ],
+      "creator": "Apollo 8 crewmember Bill Anders",
+      "sourceName": "Wikimedia Commons",
+      "sourcePageURL": "https://commons.wikimedia.org/wiki/File:Earth-moon.jpg",
+      "directMediaURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Earth-moon.jpg",
+      "licenseName": "Public domain (NASA)",
+      "licenseURL": "https://commons.wikimedia.org/wiki/File:Earth-moon.jpg",
+      "attribution": "NASA / Apollo 8 crewmember Bill Anders. Public domain in the United States; source credit requested.",
+      "mediaType": "Still",
+      "resolution": {
+        "width": 3000,
+        "height": 2400
+      },
+      "aspectRatio": "5:4",
+      "duration": null,
+      "frameRate": null,
+      "codec": "JPEG",
+      "fileSize": null,
+      "sha256": null,
+      "posterURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Earth-moon.jpg?width=1200",
+      "downloadStatus": "available"
+    },
+    {
+      "id": "commons-earth-and-moon",
+      "title": "Earth and Moon from Space",
+      "description": "NASA imagery of Earth and the Moon, arranged by brews_ohare.",
+      "category": "Space",
+      "tags": [
+        "Earth",
+        "Moon",
+        "NASA"
+      ],
+      "creator": "NASA; arrangement by brews_ohare",
+      "sourceName": "Wikimedia Commons",
+      "sourcePageURL": "https://commons.wikimedia.org/wiki/File:Earth_and_Moon_.jpg",
+      "directMediaURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Earth_and_Moon_.jpg",
+      "licenseName": "Public domain (NASA)",
+      "licenseURL": "https://commons.wikimedia.org/wiki/File:Earth_and_Moon_.jpg",
+      "attribution": "Earth image: NASA; arrangement by brews_ohare. Public domain in the United States; see source page.",
+      "mediaType": "Still",
+      "resolution": {
+        "width": 1547,
+        "height": 1160
+      },
+      "aspectRatio": "4:3",
+      "duration": null,
+      "frameRate": null,
+      "codec": "JPEG",
+      "fileSize": 49592,
+      "sha256": null,
+      "posterURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Earth_and_Moon_.jpg?width=1200",
+      "downloadStatus": "available"
+    },
+    {
+      "id": "commons-abstract-artwork-1326",
+      "title": "Colored Light Study",
+      "description": "Abstract colored light on a dark field.",
+      "category": "Abstract",
+      "tags": [
+        "abstract",
+        "light",
+        "color"
+      ],
+      "creator": "Anthony Ross",
+      "sourceName": "Wikimedia Commons",
+      "sourcePageURL": "https://commons.wikimedia.org/wiki/File:Abstract-Artwork-_%201326.jpg",
+      "directMediaURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Abstract-Artwork-%201326.jpg",
+      "licenseName": "CC0 1.0",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution": "Anthony Ross, Abstract-Artwork- 1326, via Wikimedia Commons. Dedicated under CC0 1.0.",
+      "mediaType": "Still",
+      "resolution": {
+        "width": 4000,
+        "height": 2250
+      },
+      "aspectRatio": "16:9",
+      "duration": null,
+      "frameRate": null,
+      "codec": "JPEG",
+      "fileSize": null,
+      "sha256": null,
+      "posterURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Abstract-Artwork-%201326.jpg?width=1200",
+      "downloadStatus": "available"
+    },
+    {
+      "id": "commons-abstract-background-03",
+      "title": "Abstract Background Study",
+      "description": "A wide abstract composition with layered color and light.",
+      "category": "Abstract",
+      "tags": [
+        "abstract",
+        "background",
+        "color"
+      ],
+      "creator": "KawsarRushan",
+      "sourceName": "Wikimedia Commons",
+      "sourcePageURL": "https://commons.wikimedia.org/wiki/File:Abstract_background_image-03.jpg",
+      "directMediaURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Abstract_background_image-03.jpg",
+      "licenseName": "CC0 1.0",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution": "KawsarRushan, Abstract background image-03, via Wikimedia Commons. Dedicated under CC0 1.0.",
+      "mediaType": "Still",
+      "resolution": {
+        "width": 8887,
+        "height": 5000
+      },
+      "aspectRatio": "16:9",
+      "duration": null,
+      "frameRate": null,
+      "codec": "JPEG",
+      "fileSize": null,
+      "sha256": null,
+      "posterURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Abstract_background_image-03.jpg?width=1200",
+      "downloadStatus": "available"
+    },
+    {
+      "id": "commons-krieghoff-house-night",
+      "title": "Maison Krieghoff at Night",
+      "description": "The historic Maison Krieghoff on Grande Allée in Quebec City.",
+      "category": "Architecture",
+      "tags": [
+        "architecture",
+        "Quebec City",
+        "night"
+      ],
+      "creator": "Wilfredor",
+      "sourceName": "Wikimedia Commons",
+      "sourcePageURL": "https://commons.wikimedia.org/wiki/File:Krieghoff_House_at_night,_Quebec_City.jpg",
+      "directMediaURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Krieghoff_House_at_night,_Quebec_City.jpg",
+      "licenseName": "CC0 1.0",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution": "Wilfredor, Maison Krieghoff at Night, via Wikimedia Commons. Dedicated under CC0 1.0.",
+      "mediaType": "Still",
+      "resolution": {
+        "width": 8256,
+        "height": 5504
+      },
+      "aspectRatio": "3:2",
+      "duration": null,
+      "frameRate": null,
+      "codec": "JPEG",
+      "fileSize": null,
+      "sha256": null,
+      "posterURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Krieghoff_House_at_night,_Quebec_City.jpg?width=1200",
+      "downloadStatus": "available"
+    },
+    {
+      "id": "commons-rotes-rathaus-night",
+      "title": "Rotes Rathaus Tower at Night",
+      "description": "The tower of Berlin’s Rotes Rathaus photographed after dark.",
+      "category": "Architecture",
+      "tags": [
+        "Berlin",
+        "architecture",
+        "night"
+      ],
+      "creator": "Leonhard Lenz",
+      "sourceName": "Wikimedia Commons",
+      "sourcePageURL": "https://commons.wikimedia.org/wiki/File:Tower_of_the_Rotes_Rathaus_at_night_01.jpg",
+      "directMediaURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Tower_of_the_Rotes_Rathaus_at_night_01.jpg",
+      "licenseName": "CC0 1.0",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution": "Leonhard Lenz, Tower of the Rotes Rathaus at night, via Wikimedia Commons. Dedicated under CC0 1.0.",
+      "mediaType": "Still",
+      "resolution": {
+        "width": 5184,
+        "height": 3888
+      },
+      "aspectRatio": "4:3",
+      "duration": null,
+      "frameRate": null,
+      "codec": "JPEG",
+      "fileSize": null,
+      "sha256": null,
+      "posterURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Tower_of_the_Rotes_Rathaus_at_night_01.jpg?width=1200",
+      "downloadStatus": "available"
+    },
+    {
+      "id": "commons-night-manhattan-skyline",
+      "title": "Night Manhattan Skyline",
+      "description": "Long exposure view across the Manhattan skyline.",
+      "category": "Cyberpunk & City",
+      "tags": [
+        "New York",
+        "city",
+        "night",
+        "skyline"
+      ],
+      "creator": "Mike Sinko",
+      "sourceName": "Wikimedia Commons",
+      "sourcePageURL": "https://commons.wikimedia.org/wiki/File:Night_Manhattan_skyline.jpg",
+      "directMediaURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Night_Manhattan_skyline.jpg",
+      "licenseName": "CC BY 2.0",
+      "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+      "attribution": "Mike Sinko, Night Manhattan skyline, via Wikimedia Commons, CC BY 2.0.",
+      "mediaType": "Still",
+      "resolution": {
+        "width": 5184,
+        "height": 3456
+      },
+      "aspectRatio": "3:2",
+      "duration": null,
+      "frameRate": null,
+      "codec": "JPEG",
+      "fileSize": null,
+      "sha256": null,
+      "posterURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Night_Manhattan_skyline.jpg?width=1200",
+      "downloadStatus": "available"
+    },
+    {
+      "id": "commons-gradient-abstract",
+      "title": "Gradient Abstract Background",
+      "description": "Soft flowing color fields in a wide abstract composition.",
+      "category": "Minimal",
+      "tags": [
+        "gradient",
+        "abstract",
+        "minimal"
+      ],
+      "creator": "Vidsplay",
+      "sourceName": "Wikimedia Commons",
+      "sourcePageURL": "https://commons.wikimedia.org/wiki/File:Gradient_Abstract_Background.jpg",
+      "directMediaURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Gradient_Abstract_Background.jpg",
+      "licenseName": "CC0 1.0",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution": "Vidsplay, Gradient Abstract Background, via Wikimedia Commons. Dedicated under CC0 1.0.",
+      "mediaType": "Still",
+      "resolution": {
+        "width": 4680,
+        "height": 3000
+      },
+      "aspectRatio": "13:8",
+      "duration": null,
+      "frameRate": null,
+      "codec": "JPEG",
+      "fileSize": null,
+      "sha256": null,
+      "posterURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Gradient_Abstract_Background.jpg?width=1200",
+      "downloadStatus": "available"
+    },
+    {
+      "id": "commons-aurora-fairbanks",
+      "title": "Aurora in Fairbanks",
+      "description": "Northern lights photographed over Fairbanks, Alaska.",
+      "category": "Atmospheric",
+      "tags": [
+        "aurora",
+        "night",
+        "Alaska"
+      ],
+      "creator": "Karthik Sridharan",
+      "sourceName": "Wikimedia Commons",
+      "sourcePageURL": "https://commons.wikimedia.org/wiki/File:Aurora_in_Fairbanks.jpg",
+      "directMediaURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Aurora_in_Fairbanks.jpg",
+      "licenseName": "CC0 1.0",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution": "Karthik Sridharan, Aurora in Fairbanks, via Wikimedia Commons. Dedicated under CC0 1.0.",
+      "mediaType": "Still",
+      "resolution": {
+        "width": 5184,
+        "height": 3456
+      },
+      "aspectRatio": "3:2",
+      "duration": null,
+      "frameRate": null,
+      "codec": "JPEG",
+      "fileSize": null,
+      "sha256": null,
+      "posterURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Aurora_in_Fairbanks.jpg?width=1200",
+      "downloadStatus": "available"
+    },
+    {
+      "id": "commons-aurora-boreal-forest",
+      "title": "Aurora over the Boreal Forest",
+      "description": "Green aurora above Denali National Park and Preserve.",
+      "category": "Atmospheric",
+      "tags": [
+        "aurora",
+        "forest",
+        "Alaska",
+        "NPS"
+      ],
+      "creator": "NPS Photo / Tim Rains",
+      "sourceName": "Wikimedia Commons",
+      "sourcePageURL": "https://commons.wikimedia.org/wiki/File:Aurora_over_the_boreal_forest_(57be20e1-a3cf-453e-9632-2d38df39b643).jpg",
+      "directMediaURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Aurora_over_the_boreal_forest_(57be20e1-a3cf-453e-9632-2d38df39b643).jpg",
+      "licenseName": "Public domain (US National Park Service work)",
+      "licenseURL": "https://commons.wikimedia.org/wiki/File:Aurora_over_the_boreal_forest_(57be20e1-a3cf-453e-9632-2d38df39b643).jpg",
+      "attribution": "NPS Photo / Tim Rains. U.S. National Park Service work; public domain in the United States. Credit NPS.",
+      "mediaType": "Still",
+      "resolution": {
+        "width": 4288,
+        "height": 2848
+      },
+      "aspectRatio": "3:2",
+      "duration": null,
+      "frameRate": null,
+      "codec": "JPEG",
+      "fileSize": null,
+      "sha256": null,
+      "posterURL": "https://commons.wikimedia.org/wiki/Special:FilePath/Aurora_over_the_boreal_forest_(57be20e1-a3cf-453e-9632-2d38df39b643).jpg?width=1200",
+      "downloadStatus": "available"
+    }
+  ]
+}
