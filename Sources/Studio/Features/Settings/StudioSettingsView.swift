@@ -2,6 +2,7 @@ import SwiftUI
 
 struct StudioSettingsView: View {
     @ObservedObject var library: Library
+    @ObservedObject var engine: DesktopEngine
     @AppStorage("studio.appearance") private var appearance = "System"
     @AppStorage("studio.accent") private var accent = "Sage"
     @State private var countdownEnabled = WidgetSharedData.countdownDate != nil
@@ -12,6 +13,7 @@ struct StudioSettingsView: View {
             generalPage.tabItem { Label("General", systemImage: "gearshape") }
             appearancePage.tabItem { Label("Appearance", systemImage: "circle.lefthalf.filled") }
             playbackPage.tabItem { Label("Playback", systemImage: "play.rectangle") }
+            displaysPage.tabItem { Label("Displays", systemImage: "display.2") }
             libraryPage.tabItem { Label("Library", systemImage: "square.grid.2x2") }
             sourcesPage.tabItem { Label("Sources", systemImage: "globe") }
             widgetsPage.tabItem { Label("Widgets", systemImage: "widget.small") }
@@ -54,10 +56,38 @@ struct StudioSettingsView: View {
             Section("Current engine") {
                 LabeledContent("Playback") { Text("AVFoundation · muted by default") }
                 LabeledContent("Looping") { Text("Continuous video loop") }
-                LabeledContent("Display support") { Text("Current prototype targets the primary display") }
+                LabeledContent("Display support") { Text("Independent outputs for connected displays") }
             }
             Section("Coming later") {
-                Text("Battery-aware policies, frame-rate limits and per-display assignments need additional engine work and testing.").foregroundStyle(.secondary)
+                Text("Battery-aware quality policies and scene frame-rate controls are not implemented yet. Per-display assignments are available in the Displays section; physical multi-monitor behavior still needs validation.").foregroundStyle(.secondary)
+            }
+        }.padding(24)
+    }
+
+    private var displaysPage: some View {
+        Form {
+            Section("Connected displays") {
+                if engine.topology.displays.isEmpty {
+                    Text("No connected displays detected.").foregroundStyle(.secondary)
+                }
+                ForEach(engine.topology.displays) { display in
+                    LabeledContent(display.name) {
+                        VStack(alignment: .trailing, spacing: 3) {
+                            Text("\(display.isBuiltIn ? "Built-in" : "External") · \(display.resolutionLabel)")
+                            if let id = library.assignment(for: display, connectedDisplays: engine.topology.displays)?.wallpaperID,
+                               let wallpaper = library.items.first(where: { $0.id == id }) {
+                                Text(wallpaper.name).foregroundStyle(.secondary)
+                            }
+                        }.font(.caption)
+                    }
+                }
+            }
+            Section("Assignments") {
+                Picker("Wallpaper mode", selection: Binding(get: { library.displayMode }, set: engine.setAssignmentMode)) {
+                    Text("Same on all displays").tag(DisplayAssignmentMode.sameOnAll)
+                    Text("Different per display").tag(DisplayAssignmentMode.independent)
+                }
+                Text("Open the Displays section in Studio to assign wallpapers individually.").font(.caption).foregroundStyle(.secondary)
             }
         }.padding(24)
     }

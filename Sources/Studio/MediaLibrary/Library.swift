@@ -7,6 +7,14 @@ import ImageIO
 import UniformTypeIdentifiers
 import OSLog
 
+enum ImageSourcePrimaryIndex {
+    static func resolve(imageCount: Int, properties: [CFString: Any]) -> Int {
+        guard imageCount > 0 else { return 0 }
+        let declaredIndex = (properties[kCGImagePropertyPrimaryImage] as? NSNumber)?.intValue ?? 0
+        return (0..<imageCount).contains(declaredIndex) ? declaredIndex : 0
+    }
+}
+
 @MainActor
 final class Library: ObservableObject {
     @Published private(set) var items: [Wallpaper] = []
@@ -14,7 +22,14 @@ final class Library: ObservableObject {
     @Published var selectedID: UUID?
     @Published private(set) var activeID: UUID?
     @Published private(set) var wantsPlayback = true
+    @Published private(set) var displayAssignments: [String: DisplayAssignment] = [:]
+    @Published private(set) var displayMode: DisplayAssignmentMode = .sameOnAll
+    @Published private(set) var recentlyUsedIDs: [UUID] = []
     @Published var importError: String?
+    @Published private(set) var isImporting = false
+    @Published private(set) var importProgress: WallpaperImportProgress?
+    @Published private(set) var importSummary: String?
+    @Published private(set) var loadError: String?
 
     let root: URL
     private let indexURL: URL
@@ -23,6 +38,10 @@ final class Library: ObservableObject {
     private let importLogger = Logger(subsystem: "com.studio.desktop", category: "media-import")
     private let videoExtensions: Set<String> = ["mp4", "mov", "m4v"]
     private let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "heic", "tif", "tiff", "gif"]
+    static let supportedImportExtensions = ["jpg", "jpeg", "png", "heic", "tif", "tiff", "gif", "mp4", "mov", "m4v"]
+    static let maximumImportBytes: Int64 = 2 * 1_024 * 1_024 * 1_024
+    private var importTask: Task<Void, Never>?
+    private var importCancellationToken: ImportCancellationToken?
 
     init(root: URL? = nil) {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -31,7 +50,6 @@ final class Library: ObservableObject {
         indexURL = self.root.deletingLastPathComponent().appendingPathComponent("library.json")
         do {
             try fileManager.createDirectory(at: self.root, withIntermediateDirectories: true)
-            recoverInterruptedImports()
             load()
         } catch {
             let failure = error as NSError
@@ -39,8 +57,42 @@ final class Library: ObservableObject {
         }
     }
 
+private enum LibraryLoadError: LocalizedError {
+    case unsupportedSchema(Int)
+    case invalidDocument
+    case blockedAfterLoadFailure
+
+    var errorDescription: String? {
+        switch self {
+        case .unsupportedSchema(let version): "This library uses a newer format (schema \(version)). Update Studio to open it safely."
+        case .invalidDocument: "The library file isn’t a supported Studio library format."
+        case .blockedAfterLoadFailure: "Library changes are disabled because Studio could not safely load the existing library."
+        }
+    }
+}
+
     func file(for item: Wallpaper) -> URL { root.appendingPathComponent(item.filename) }
     func poster(for item: Wallpaper) -> URL? { item.posterFilename.map { root.appendingPathComponent($0) } }
+
+    var recentlyUsedWallpapers: [Wallpaper] {
+        let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        return recentlyUsedIDs.compactMap { byID[$0] }
+    }
+
+    func recordUse(_ id: UUID) {
+        guard items.contains(where: { $0.id == id }) else { return }
+        let previous = recentlyUsedIDs
+        recentlyUsedIDs.removeAll { $0 == id }
+        recentlyUsedIDs.insert(id, at: 0)
+        recentlyUsedIDs = Array(recentlyUsedIDs.prefix(12))
+        do { try persist() }
+        catch {
+            recentlyUsedIDs = previous
+            importError = "Studio couldn’t update recent wallpapers. Your library is unchanged."
+            let failure = error as NSError
+            logger.error("Could not persist recent wallpaper use (\(failure.domain, privacy: .public), \(failure.code, privacy: .public))")
+        }
+    }
 
     func setActive(_ id: UUID?) throws {
         guard id == nil || items.contains(where: { $0.id == id }) else { return }
@@ -53,8 +105,100 @@ final class Library: ObservableObject {
 
     func setWantsPlayback(_ value: Bool) throws {
         let old = wantsPlayback
+        let oldAssignments = displayAssignments
         wantsPlayback = value
-        do { try persist() } catch { wantsPlayback = old; throw error }
+        if !value {
+            for key in Array(displayAssignments.keys) { displayAssignments[key]?.resumeWhileGloballyPaused = false }
+        }
+        do { try persist() } catch { wantsPlayback = old; displayAssignments = oldAssignments; throw error }
+    }
+
+    func setDisplayMode(_ mode: DisplayAssignmentMode) throws {
+        let old = displayMode
+        displayMode = mode
+        do { try persist() } catch { displayMode = old; throw error }
+    }
+
+    func assignment(for display: StudioDisplay, connectedDisplays: [StudioDisplay]? = nil) -> DisplayAssignment? {
+        if let exact = displayAssignments[display.id] { return exact }
+        if let connectedDisplays, connectedDisplays.filter({ $0.fingerprint == display.fingerprint }).count != 1 { return nil }
+        return DisplayAssignmentResolver.resolve(displayID: display.id, fingerprint: display.fingerprint, assignments: displayAssignments)
+    }
+
+    func saveDisplayAssignment(_ assignment: DisplayAssignment, as mode: DisplayAssignmentMode,
+                               primary: Bool = false, removingDisplayID: String? = nil) throws {
+        let oldAssignments = displayAssignments
+        let oldMode = displayMode
+        let oldActive = activeID
+        if let removingDisplayID, removingDisplayID != assignment.displayID {
+            displayAssignments[removingDisplayID] = nil
+        }
+        displayAssignments[assignment.displayID] = assignment
+        displayMode = mode
+        if primary { activeID = assignment.wallpaperID }
+        do { try persist() }
+        catch { displayAssignments = oldAssignments; displayMode = oldMode; activeID = oldActive; throw error }
+    }
+
+    func assign(_ wallpaper: Wallpaper, to display: StudioDisplay, connectedDisplays: [StudioDisplay]? = nil) throws {
+        guard items.contains(where: { $0.id == wallpaper.id }) else { return }
+        var assignment = assignment(for: display, connectedDisplays: connectedDisplays)
+            ?? DisplayAssignment(displayID: display.id, fingerprint: display.fingerprint,
+                                 displayName: display.name, wallpaperID: wallpaper.id,
+                                 lastKnownWidth: display.frameWidth, lastKnownHeight: display.frameHeight)
+        let oldDisplayID = assignment.displayID
+        assignment = assignment.rebased(displayID: display.id, fingerprint: display.fingerprint,
+                                        displayName: display.name, width: display.frameWidth,
+                                        height: display.frameHeight)
+        assignment.wallpaperID = wallpaper.id
+        try saveDisplayAssignment(assignment,
+                                  as: .independent,
+                                  primary: display.isPrimary,
+                                  removingDisplayID: oldDisplayID)
+    }
+
+    func assign(_ wallpaper: Wallpaper, to displays: [StudioDisplay]) throws {
+        guard items.contains(where: { $0.id == wallpaper.id }) else { return }
+        let previousAssignments = displayAssignments
+        let previousMode = displayMode
+        let previousActive = activeID
+        displayMode = .sameOnAll
+        activeID = wallpaper.id
+        for display in displays {
+            displayAssignments[display.id] = DisplayAssignment(displayID: display.id,
+                                                               fingerprint: display.fingerprint,
+                                                               displayName: display.name,
+                                                               wallpaperID: wallpaper.id,
+                                                               lastKnownWidth: display.frameWidth,
+                                                               lastKnownHeight: display.frameHeight)
+        }
+        do { try persist() }
+        catch { displayAssignments = previousAssignments; displayMode = previousMode; activeID = previousActive; throw error }
+    }
+
+    func setDisplayPaused(_ paused: Bool, for display: StudioDisplay, connectedDisplays: [StudioDisplay]? = nil) throws {
+        guard var assignment = assignment(for: display, connectedDisplays: connectedDisplays) else { return }
+        let old = displayAssignments
+        if assignment.displayID != display.id { displayAssignments[assignment.displayID] = nil }
+        assignment = assignment.rebased(displayID: display.id, fingerprint: display.fingerprint,
+                                        displayName: display.name, width: display.frameWidth,
+                                        height: display.frameHeight)
+        assignment.isPaused = paused
+        assignment.resumeWhileGloballyPaused = !paused && !wantsPlayback
+        displayAssignments[display.id] = assignment
+        do { try persist() } catch { displayAssignments = old; throw error }
+    }
+
+    func setDisplayScaling(_ scaling: WallpaperScaling, for display: StudioDisplay, connectedDisplays: [StudioDisplay]? = nil) throws {
+        guard var assignment = assignment(for: display, connectedDisplays: connectedDisplays) else { return }
+        let old = displayAssignments
+        if assignment.displayID != display.id { displayAssignments[assignment.displayID] = nil }
+        assignment = assignment.rebased(displayID: display.id, fingerprint: display.fingerprint,
+                                        displayName: display.name, width: display.frameWidth,
+                                        height: display.frameHeight)
+        assignment.scaling = scaling
+        displayAssignments[display.id] = assignment
+        do { try persist() } catch { displayAssignments = old; throw error }
     }
 
     func toggleFavorite(_ id: UUID) {
@@ -153,7 +297,64 @@ final class Library: ObservableObject {
         return candidates.randomElement() ?? items.first
     }
 
-    func importFile(_ source: URL, name: String? = nil, category: String = "All", attribution: WallpaperAttribution? = nil) async throws {
+    func beginImport(_ sources: [URL]) {
+        guard !isImporting, !sources.isEmpty else { return }
+        importSummary = nil
+        importTask = Task { [weak self] in
+            guard let self else { return }
+            _ = await self.importFiles(sources)
+            self.importTask = nil
+        }
+    }
+
+    func cancelImport() {
+        guard isImporting else { return }
+        if let progress = importProgress {
+            importProgress = WallpaperImportProgress(completed: progress.completed, total: progress.total, filename: progress.filename, phase: "Cancelling…")
+        }
+        importCancellationToken?.cancel()
+        importTask?.cancel()
+    }
+
+    func dismissImportSummary() { importSummary = nil }
+
+    func importFiles(_ sources: [URL], cancellationRequested: () -> Bool = { Task.isCancelled }) async -> WallpaperImportBatchResult {
+        guard !isImporting, !sources.isEmpty else { return WallpaperImportBatchResult() }
+        isImporting = true
+        importSummary = nil
+        let cancellationToken = ImportCancellationToken()
+        importCancellationToken = cancellationToken
+        var result = WallpaperImportBatchResult()
+        for (index, source) in sources.enumerated() {
+            guard !cancellationRequested(), !cancellationToken.isCancelled else { result.cancelled = true; break }
+            importProgress = WallpaperImportProgress(completed: index, total: sources.count, filename: source.lastPathComponent, phase: "Validating")
+            let previousIDs = Set(items.map(\.id))
+            do {
+                try await importFile(source, cancellationToken: cancellationToken)
+                result.imported.append(source.lastPathComponent)
+                if let imported = items.first(where: { !previousIDs.contains($0.id) }), imported.posterFilename == nil {
+                    result.previewsMissing.append(source.lastPathComponent)
+                }
+            } catch is CancellationError {
+                result.cancelled = true
+                break
+            } catch let error as MediaImportError {
+                if case .duplicate = error { result.duplicates.append(source.lastPathComponent) }
+                else { result.failures.append(WallpaperImportFailure(filename: source.lastPathComponent, message: error.localizedDescription)) }
+            } catch {
+                result.failures.append(WallpaperImportFailure(filename: source.lastPathComponent, message: error.localizedDescription))
+            }
+            importProgress = WallpaperImportProgress(completed: index + 1, total: sources.count, filename: source.lastPathComponent, phase: "Processed")
+        }
+        let processed = result.imported.count + result.duplicates.count + result.failures.count
+        importProgress = nil
+        isImporting = false
+        importCancellationToken = nil
+        importSummary = result.summary(total: sources.count, processed: processed)
+        return result
+    }
+
+    func importFile(_ source: URL, name: String? = nil, category: String = "All", attribution: WallpaperAttribution? = nil, cancellationToken: ImportCancellationToken? = nil) async throws {
         let ext = source.pathExtension.lowercased()
         guard videoExtensions.contains(ext) || imageExtensions.contains(ext) else {
             throw MediaImportError.unsupported
@@ -162,42 +363,79 @@ final class Library: ObservableObject {
         let scopedAccess = source.startAccessingSecurityScopedResource()
         defer { if scopedAccess { source.stopAccessingSecurityScopedResource() } }
         guard source.isFileURL, fileManager.isReadableFile(atPath: source.path) else { throw MediaImportError.unreadable }
+        let attributes = try fileManager.attributesOfItem(atPath: source.path)
+        guard let sourceSize = (attributes[.size] as? NSNumber)?.int64Value, sourceSize > 0 else { throw MediaImportError.unreadable }
+        guard sourceSize <= Self.maximumImportBytes else { throw MediaImportError.tooLarge }
 
-        let digest = try await Self.sha256(for: source)
+        updateImportPhase("Checking duplicate", filename: source.lastPathComponent)
+        let digest = try await Self.sha256(for: source, cancellationToken: cancellationToken)
+        try Task.checkCancellation()
+        try cancellationToken?.checkCancellation()
         if let duplicate = items.first(where: { $0.contentHash == digest }) {
             throw MediaImportError.duplicate(existingName: duplicate.name)
         }
 
         let id = UUID()
         let filename = "\(id.uuidString).\(ext)"
-        let posterFilename = "\(id.uuidString).jpg"
+        let generatedPosterFilename = "\(id.uuidString).jpg"
         let stagedMedia = root.appendingPathComponent(".\(id.uuidString).importing.\(ext)")
         let stagedPoster = root.appendingPathComponent(".\(id.uuidString).importing.jpg")
         let finalMedia = root.appendingPathComponent(filename)
-        let finalPoster = root.appendingPathComponent(posterFilename)
+        let finalPoster = root.appendingPathComponent(generatedPosterFilename)
         defer {
             try? fileManager.removeItem(at: stagedMedia)
             try? fileManager.removeItem(at: stagedPoster)
         }
 
+        updateImportPhase("Copying media", filename: source.lastPathComponent)
         try await Task.detached(priority: .utility) {
-            try FileManager.default.copyItem(at: source, to: stagedMedia)
+            let input = try FileHandle(forReadingFrom: source)
+            defer { try? input.close() }
+            guard FileManager.default.createFile(atPath: stagedMedia.path, contents: nil) else { throw MediaImportError.unreadable }
+            let output = try FileHandle(forWritingTo: stagedMedia)
+            defer { try? output.close() }
+            while let chunk = try input.read(upToCount: 1_048_576), !chunk.isEmpty {
+                try cancellationToken?.checkCancellation()
+                try output.write(contentsOf: chunk)
+            }
         }.value
-        guard try await Self.sha256(for: stagedMedia) == digest else { throw MediaImportError.unreadable }
+        try Task.checkCancellation()
+        try cancellationToken?.checkCancellation()
+        guard try await Self.sha256(for: stagedMedia, cancellationToken: cancellationToken) == digest else { throw MediaImportError.unreadable }
+        try Task.checkCancellation()
+        try cancellationToken?.checkCancellation()
 
+        updateImportPhase("Reading metadata", filename: source.lastPathComponent)
         let metadata = try await Self.inspect(stagedMedia, isVideo: videoExtensions.contains(ext))
-        try await Self.makePoster(from: stagedMedia, isVideo: videoExtensions.contains(ext), to: stagedPoster)
-        guard fileManager.fileExists(atPath: stagedPoster.path) else { throw MediaImportError.unreadable }
-
-        // Both final paths are on the managed-library volume. The row is committed only after both moves.
+        var hasPoster = false
+        updateImportPhase("Generating preview", filename: source.lastPathComponent)
+        do {
+            try await Self.makePoster(from: stagedMedia, isVideo: videoExtensions.contains(ext), to: stagedPoster)
+            hasPoster = fileManager.fileExists(atPath: stagedPoster.path)
+        } catch {
+            let failure = error as NSError
+            importLogger.warning("Could not generate media poster (\(failure.domain, privacy: .public)/\(failure.code)); importing source media without a poster")
+        }
+        try Task.checkCancellation()
+        try cancellationToken?.checkCancellation()
+        // Commit source media even when the platform decoder cannot produce a preview frame.
+        updateImportPhase("Saving to My Library", filename: source.lastPathComponent)
         try fileManager.moveItem(at: stagedMedia, to: finalMedia)
-        do { try fileManager.moveItem(at: stagedPoster, to: finalPoster) }
-        catch { try? fileManager.removeItem(at: finalMedia); throw error }
+        if hasPoster {
+            do {
+                try fileManager.moveItem(at: stagedPoster, to: finalPoster)
+            } catch {
+                let failure = error as NSError
+                importLogger.warning("Could not commit media poster (\(failure.domain, privacy: .public)/\(failure.code)); keeping source media without a poster")
+                try? fileManager.removeItem(at: finalPoster)
+                hasPoster = false
+            }
+        }
 
         let item = Wallpaper(id: id,
                              name: name ?? source.deletingPathExtension().lastPathComponent,
                              filename: filename,
-                             posterFilename: posterFilename,
+                             posterFilename: hasPoster ? generatedPosterFilename : nil,
                              kind: videoExtensions.contains(ext) ? "Video" : "Still",
                              width: metadata.width,
                              height: metadata.height,
@@ -211,7 +449,8 @@ final class Library: ObservableObject {
                              licenseName: attribution?.licenseName,
                              licenseURL: attribution?.licenseURL,
                              attribution: attribution?.attribution,
-                             fileSize: (try? fileManager.attributesOfItem(atPath: finalMedia.path)[.size] as? NSNumber)?.int64Value)
+                             fileSize: (try? fileManager.attributesOfItem(atPath: finalMedia.path)[.size] as? NSNumber)?.int64Value,
+                             sourceContentID: attribution?.contentID)
         items.insert(item, at: 0)
         selectedID = id
         do { try persist() }
@@ -224,56 +463,94 @@ final class Library: ObservableObject {
         importLogger.info("Committed wallpaper \(id.uuidString, privacy: .public) (\(item.kind, privacy: .public), \(item.width)x\(item.height))")
     }
 
+    private func updateImportPhase(_ phase: String, filename: String) {
+        guard let current = importProgress else { return }
+        guard importCancellationToken?.isCancelled != true, current.phase != "Cancelling…" else { return }
+        importProgress = WallpaperImportProgress(completed: current.completed, total: current.total, filename: filename, phase: phase)
+    }
+
     private func load() {
         guard fileManager.fileExists(atPath: indexURL.path) else { return }
         do {
             let data = try Data(contentsOf: indexURL)
             let decoder = JSONDecoder()
-            if let document = try? decoder.decode(LibraryDocument.self, from: data), document.schemaVersion <= LibraryDocument.currentSchema {
-                items = document.items.filter { fileManager.fileExists(atPath: file(for: $0).path) }
+            if let document = try? decoder.decode(LibraryDocument.self, from: data) {
+                guard document.schemaVersion <= LibraryDocument.currentSchema else {
+                    throw LibraryLoadError.unsupportedSchema(document.schemaVersion)
+                }
+                // Keep records even when their media is missing. Filtering them here made
+                // a damaged path look like deleted user data and a later save could erase it.
+                items = document.items
                 collections = document.collections
                 activeID = document.activeID.flatMap { id in items.contains(where: { $0.id == id }) ? id : nil }
                 wantsPlayback = document.wantsPlayback
-                if document.schemaVersion < LibraryDocument.currentSchema { try persist() }
+                // Keep assignments whose wallpaper is missing so the user can repair them
+                // without losing the saved association for a disconnected display.
+                displayAssignments = document.displayAssignments
+                displayMode = document.displayMode
+                let availableIDs = Set(items.map(\.id))
+                var seenRecentlyUsed = Set<UUID>()
+                recentlyUsedIDs = document.recentlyUsedIDs.filter { availableIDs.contains($0) && seenRecentlyUsed.insert($0).inserted }
+                if document.schemaVersion < LibraryDocument.currentSchema {
+                    try backupIndexBeforeMigration()
+                    try persist()
+                }
             } else {
-                // Read the original prototype's array catalog as an in-place migration.
-                items = try decoder.decode([Wallpaper].self, from: data).filter { fileManager.fileExists(atPath: file(for: $0).path) }
+                // Only migrate the known legacy top-level array. A versioned document
+                // that fails decoding must never fall through to an empty library.
+                let root = try JSONSerialization.jsonObject(with: data)
+                guard root is [Any] else { throw LibraryLoadError.invalidDocument }
+                let legacyItems = try decoder.decode([Wallpaper].self, from: data)
+                try backupIndexBeforeMigration()
+                items = legacyItems
                 collections = []
                 activeID = nil
+                wantsPlayback = true
+                displayAssignments = [:]
+                displayMode = .sameOnAll
+                recentlyUsedIDs = []
                 try persist()
             }
             selectedID = activeID ?? items.first?.id
             WidgetSharedData.publishFavorite(from: items, libraryRoot: root)
         } catch {
-            let backup = indexURL.appendingPathExtension("corrupt-\(Int(Date.now.timeIntervalSince1970))")
-            try? fileManager.copyItem(at: indexURL, to: backup)
             let failure = error as NSError
-            logger.error("Library catalog could not be decoded; preserved recovery copy (\(failure.domain, privacy: .public), \(failure.code, privacy: .public))")
+            let message = "Studio couldn’t load its wallpaper library. Your existing library file was left untouched. (\(failure.localizedDescription))"
+            loadError = message
+            importError = message
+            logger.error("Library catalog could not be loaded; source left untouched (\(failure.domain, privacy: .public), \(failure.code, privacy: .public))")
         }
     }
 
+    private func backupIndexBeforeMigration() throws {
+        guard fileManager.fileExists(atPath: indexURL.path) else { return }
+        let stamp = Int(Date.now.timeIntervalSince1970)
+        var backup = indexURL.deletingLastPathComponent().appendingPathComponent("library.json.pre-migration-\(stamp).json")
+        if fileManager.fileExists(atPath: backup.path) {
+            backup = indexURL.deletingLastPathComponent().appendingPathComponent("library.json.pre-migration-\(stamp)-\(UUID().uuidString).json")
+        }
+        try fileManager.copyItem(at: indexURL, to: backup)
+    }
+
     private func persist() throws {
+        guard loadError == nil else { throw LibraryLoadError.blockedAfterLoadFailure }
         try fileManager.createDirectory(at: indexURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let document = LibraryDocument(schemaVersion: LibraryDocument.currentSchema, items: items, activeID: activeID, wantsPlayback: wantsPlayback, collections: collections)
+        let document = LibraryDocument(schemaVersion: LibraryDocument.currentSchema, items: items, activeID: activeID, wantsPlayback: wantsPlayback, collections: collections, displayAssignments: displayAssignments, displayMode: displayMode, recentlyUsedIDs: recentlyUsedIDs)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let data = try encoder.encode(document)
         try data.write(to: indexURL, options: .atomic)
     }
 
-    private func recoverInterruptedImports() {
-        guard let contents = try? fileManager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return }
-        for url in contents where url.lastPathComponent.hasPrefix(".") && url.lastPathComponent.contains(".importing") {
-            try? fileManager.removeItem(at: url)
-        }
-    }
-
-    private static func sha256(for url: URL) async throws -> String {
+    private static func sha256(for url: URL, cancellationToken: ImportCancellationToken? = nil) async throws -> String {
         try await Task.detached(priority: .utility) {
             let handle = try FileHandle(forReadingFrom: url)
             defer { try? handle.close() }
             var digest = SHA256()
-            while let chunk = try handle.read(upToCount: 1_048_576), !chunk.isEmpty { digest.update(data: chunk) }
+            while let chunk = try handle.read(upToCount: 1_048_576), !chunk.isEmpty {
+                try cancellationToken?.checkCancellation()
+                digest.update(data: chunk)
+            }
             return digest.finalize().map { String(format: "%02x", $0) }.joined()
         }.value
     }
@@ -289,7 +566,10 @@ final class Library: ObservableObject {
             return (Int(rect.width.rounded()), Int(rect.height.rounded()), duration.isFinite && duration > 0 ? duration : nil)
         }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), CGImageSourceGetCount(source) > 0,
-              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let sourceProperties = CGImageSourceCopyProperties(source, nil) as? [CFString: Any],
+              let props = CGImageSourceCopyPropertiesAtIndex(source,
+                                                              ImageSourcePrimaryIndex.resolve(imageCount: CGImageSourceGetCount(source), properties: sourceProperties),
+                                                              nil) as? [CFString: Any],
               let width = props[kCGImagePropertyPixelWidth] as? Int, let height = props[kCGImagePropertyPixelHeight] as? Int,
               width > 0, height > 0 else { throw MediaImportError.unreadable }
         return (width, height, nil)
@@ -305,7 +585,10 @@ final class Library: ObservableObject {
             image = frame
         } else {
             guard let source = CGImageSourceCreateWithURL(sourceURL as CFURL, nil),
-                  let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  CGImageSourceGetCount(source) > 0,
+                  let sourceProperties = CGImageSourceCopyProperties(source, nil) as? [CFString: Any],
+                  let thumbnail = CGImageSourceCreateThumbnailAtIndex(source,
+                                                                       ImageSourcePrimaryIndex.resolve(imageCount: CGImageSourceGetCount(source), properties: sourceProperties), [
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
                     kCGImageSourceThumbnailMaxPixelSize: 1280,
                     kCGImageSourceCreateThumbnailWithTransform: true

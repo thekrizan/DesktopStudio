@@ -2,7 +2,7 @@
 
 ## Direction
 
-Cinematic, spacious and native. Wallpaper artwork leads; interface chrome stays quiet and legible. The current application has distinct Discover, My Library, Collections, Widgets and Community destinations, with Settings in the sidebar footer. The UI uses imported local artwork and a licensed, on-demand still-image catalogue; it does not claim to provide bundled live wallpapers or fabricated community activity.
+Cinematic, spacious and native. Wallpaper artwork leads; interface chrome stays quiet and legible. The application has Discover, My Library, Collections, Widgets, Community and Displays destinations, with Settings in the sidebar footer. Discover focuses on locally validated live video and ten official NASA/NOAA source listings. Source-listed entries are clearly not downloaded or playable until an explicit transfer and AVFoundation import validation succeeds. No still artwork is presented as a live wallpaper.
 
 ## Color tokens
 
@@ -43,4 +43,6 @@ Navigation uses native split-view/sidebar conventions, artwork tiles and stable 
 
 ## Screen composition
 
-Discover has a catalogue hero, category filters, local library content and curated starter assets. The catalogue lists 15 real Wikimedia Commons still-image entries with per-item source/license records; remote artwork is previewed and downloaded only on explicit request. Community provides Wallhaven search and outbound community links; its live network behavior has not yet been manually verified. Widgets has a WidgetKit extension and editor, though actual macOS registration and placement require runtime verification. Themes remain forthcoming and are not presented as an active destination.
+Discover has a video-first hero, categories backed by the official source list and the user's local library, and a live source grid with explicit download/collection installation actions. Local posters are generated during validated import; remote source posters are displayed only where a source URL is available. Community provides Wallhaven search and outbound community links; its live network behavior has not yet been manually verified. Displays provides a display map, shared/independent assignment mode, per-display wallpaper selection, playback controls and Fill/Fit/Stretch controls. These controls compile, but their physical display behavior is not yet runtime verified. Widgets has a WidgetKit extension and editor, though actual macOS registration and placement require runtime verification. Themes remain forthcoming and are not presented as an active destination.
+
+Milestone 3 currently adds an engineering-only Desktop Host Lab route from the Discover toolbar and menu-bar popover. Its purpose is to compare two host geometries, not to present a finished widget gallery. The sample panels use native materials for a clear composition; no conclusions about desktop placement or usability should be drawn until the unobstructed desktop and input tests in `DESKTOP_WIDGET_ENGINE.md` are completed.

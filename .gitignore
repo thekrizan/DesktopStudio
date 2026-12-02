@@ -1,15 +1,96 @@
+# Xcode and Swift build products
+/dist/
+DerivedData/
+**/DerivedData/
+.derivedData/
 .build/
 .build-cache/
-DerivedData/
-.derivedData/
+build/
+Build/
+*.xcarchive/
+*.dSYM/
+*.resultBundle/
+*.xcresult/
+*.app/
+*.appex/
+*.ipa
+*.hmap
+
+# Xcode per-user workspace and signing state
+**/xcuserdata/
+*.xcuserstate
+*.xcuserdatad/
+*.xccheckout
+*.moved-aside
+*.mobileprovision
+*.provisionprofile
+
+# SwiftPM local state (keep Package.swift and Package.resolved)
 .swiftpm/
-ReferenceSources/
+
+# macOS metadata and editor detritus
+.DS_Store
+._*
+.AppleDouble
+.LSOverride
+Icon?
+Thumbs.db
+
+# Local logs, crash reports, traces, screenshots and debug exports
+*.log
+*.crash
+*.ips
+*.trace
+Screenshots/
+DebugDumps/
+TemporaryExports/
+Temp/
+temp/
+tmp/
+
+# Local wallpaper imports, downloads and runtime data
 ImportedMedia/
 UserData/
-*.xcuserstate
-.DS_Store
-*.xcuserdatad/
-*.mobileprovision
+UserLibrary/
+LocalLibrary/
+RuntimeData/
+Downloads/
+WallpaperLibrary/
+Resources/DownloadedWallpapers/
+Resources/ImportedWallpapers/
+Resources/PersonalWallpapers/
+/library.json*
+/Studio.sqlite*
+
+# Local research and reference checkouts (preserve them on the developer's machine)
+/ReferenceSources/
+/ReferenceProjects/
+/ResearchArchives/
+/WallFlow/
+/LiveWall/
+/Ambient/
+/Deskset/
+
+# Local development diaries and reference-audit artifacts
+/ENGINE_RESEARCH.md
+/REFERENCE_BASELINES.md
+/REUSE_AUDIT.md
+/references.lock
+/PROGRESS.md
+/DYNAMIC_HEIC_RESEARCH.md
+/ASSET_CATALOGUE.md
+/ENGINE_BENCHMARKS.md
+
+# Secrets and local credentials; retain safe templates
+.env
+.env.*
+!.env.example
 *.p12
+*.pfx
 *.pem
 *.key
+AuthKey_*.p8
+
+# The curated sample pack is intentionally eligible for version control.
+!Resources/SampleWallpapers/
+!Resources/SampleWallpapers/**

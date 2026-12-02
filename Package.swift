@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [.executable(name: "Studio", targets: ["Studio"])],
     targets: [
-        .executableTarget(name: "Studio", path: "Sources/Studio", exclude: ["App/Studio.entitlements", "Widgets/StudioWidgets.swift", "Widgets/StudioWidgets.entitlements"]),
+        .executableTarget(name: "Studio", path: "Sources/Studio", exclude: ["App/Studio.entitlements", "Widgets/Info.plist", "Widgets/StudioWidgets.swift", "Widgets/StudioWidgets.entitlements"]),
         .testTarget(name: "StudioTests", dependencies: ["Studio"], path: "Tests")
     ]
 )

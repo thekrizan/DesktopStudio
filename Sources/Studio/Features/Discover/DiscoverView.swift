@@ -1,5 +1,27 @@
 import SwiftUI
 import AppKit
+import ImageIO
+import UniformTypeIdentifiers
+
+private struct DesktopScenePackageFile: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    let package: DesktopScenePackage
+
+    init(package: DesktopScenePackage) { self.package = package }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        package = try JSONDecoder().decode(DesktopScenePackage.self, from: data).validated()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return FileWrapper(regularFileWithContents: try encoder.encode(package))
+    }
+}
 
 enum StudioSection: String, Hashable, CaseIterable, Identifiable {
     case discover = "Discover"
@@ -7,6 +29,7 @@ enum StudioSection: String, Hashable, CaseIterable, Identifiable {
     case collections = "Collections"
     case widgets = "Widgets"
     case community = "Community"
+    case displays = "Displays"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -15,20 +38,23 @@ enum StudioSection: String, Hashable, CaseIterable, Identifiable {
         case .collections: "rectangle.stack"
         case .widgets: "widget.small"
         case .community: "globe"
+        case .displays: "display.2"
         }
     }
 }
 
-private let studioCategories = ["Nature", "Space", "Abstract", "Anime & Illustration", "Cyberpunk & City", "Architecture", "Minimal", "Atmospheric"]
-
 struct DiscoverView: View {
     @ObservedObject var library: Library
     @ObservedObject var engine: DesktopEngine
+    @ObservedObject var desktopWidgets: DesktopWidgetManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
     @AppStorage("studio.appearance") private var appearance = "System"
     @AppStorage("studio.accent") private var accent = "Sage"
     @State private var section: StudioSection = .discover
     @State private var searchText = ""
+    @State private var isLibraryDropTargeted = false
     @State private var category = "All"
     @State private var mediaFilter = "All"
     @State private var favoritesOnly = false
@@ -37,9 +63,19 @@ struct DiscoverView: View {
     @State private var selectedCollectionID: UUID?
     @State private var collectionEditor: CollectionEditorContext?
     @State private var collectionToDelete: WallpaperCollection?
+    @State private var isNamingScene = false
+    @State private var sceneNameDraft = ""
+    @State private var saveCurrentSceneAsCopy = false
+    @State private var isImportingScenePackage = false
+    @State private var isExportingScenePackage = false
+    @State private var scenePackageToExport: DesktopScenePackageFile?
 
     private var studioAccent: Color {
         accent == "Copper" ? Color(red: 0.71, green: 0.54, blue: 0.40) : Color(red: 0.63, green: 0.67, blue: 0.55)
+    }
+
+    private var studioCategories: [String] {
+        availableStudioCategories(library: library)
     }
 
     private var localItems: [Wallpaper] {
@@ -72,7 +108,14 @@ struct DiscoverView: View {
             .listStyle(.sidebar)
             .navigationTitle("Studio")
             .toolbar {
-                ToolbarItem { Button { ImportCoordinator.present(library: library) } label: { Image(systemName: "plus") }.help("Import wallpaper") }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { ImportCoordinator.present(library: library) } label: {
+                        Label("Import Wallpapers", systemImage: "square.and.arrow.down")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+                    .disabled(library.isImporting)
+                }
             }
         } detail: {
             Group {
@@ -82,14 +125,45 @@ struct DiscoverView: View {
                 case .collections: collectionsScreen
                 case .widgets: widgetsScreen
                 case .community: CommunityView(query: $searchText)
+                case .displays: DisplaysManagerView(library: library, engine: engine)
                 }
             }
             .background(Color(nsColor: .windowBackgroundColor))
         }
         .preferredColorScheme(appearance == "System" ? nil : appearance == "Dark" ? .dark : .light)
         .tint(studioAccent)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if library.isImporting || library.importSummary != nil {
+                importFeedback.padding(.horizontal, 22).padding(.bottom, 12)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
         .searchable(text: $searchText, placement: .toolbar, prompt: section == .community ? "Search Wallhaven" : "Search wallpapers")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { openWindow(id: "desktop-host-lab") } label: {
+                    Label("Desktop Host Lab", systemImage: "macwindow.on.rectangle")
+                }
+                .help("Open the isolated desktop window host experiment")
+            }
+        }
         .onChange(of: section) { _, _ in searchText = "" }
+        .onAppear { reconcileDesktopWidgetWindows() }
+        .onChange(of: desktopWidgets.activeScene?.widgets.map(\.id) ?? []) { oldWidgetIDs, newWidgetIDs in
+            let oldIDs = Set(oldWidgetIDs)
+            let newIDs = Set(newWidgetIDs)
+            for widgetID in oldIDs.subtracting(newIDs) {
+                closeDesktopWidgetWindow(widgetID)
+            }
+            reconcileDesktopWidgetWindows()
+        }
+        .onChange(of: desktopWidgets.activeScene?.id) { _, _ in
+            if let scene = desktopWidgets.activeScene { applySceneWallpapers(scene) }
+            reconcileDesktopWidgetWindows()
+        }
+        .onChange(of: engine.topology.displays.map(\.id)) { _, _ in
+            reconcileDesktopWidgetWindows()
+        }
         .sheet(item: $selectedWallpaper) { item in
             WallpaperDetailView(item: item, library: library, engine: engine)
         }
@@ -112,22 +186,35 @@ struct DiscoverView: View {
         .alert("Couldn’t import wallpaper", isPresented: Binding(get: { library.importError != nil }, set: { if !$0 { library.importError = nil } })) {
             Button("OK") { library.importError = nil }
         } message: { Text(library.importError ?? "") }
+        .fileImporter(isPresented: $isImportingScenePackage, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
+            importScenePackage(from: result)
+        }
+        .fileExporter(isPresented: $isExportingScenePackage, document: scenePackageToExport,
+                      contentType: .json, defaultFilename: scenePackageToExport?.package.id ?? "Studio-Scene") { result in
+            if case .failure(let error) = result {
+                desktopWidgets.setSceneNotice("Scene export failed: \(error.localizedDescription)")
+            }
+            scenePackageToExport = nil
+        }
     }
 
     private var discoverScreen: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 34) {
-                if let featured = library.items.first(where: { $0.id == library.activeID }) ?? library.items.first {
+            VStack(alignment: .leading, spacing: 30) {
+                if let featured = library.items.first(where: { $0.id == library.activeID && $0.kind == "Video" }) ?? library.items.first(where: { $0.kind == "Video" }) {
                     featuredHero(featured)
                 } else {
                     welcomeHero
                 }
-                categoryBrowser
-                StarterCatalogueSection(library: library, selectedCategory: category)
+                if !library.items.filter({ $0.kind == "Video" }).isEmpty {
+                    wallpaperSection("Live wallpapers in your library", subtitle: "Videos saved in your local library", items: Array(library.items.filter { $0.kind == "Video" }.prefix(8)))
+                }
                 if !library.items.isEmpty {
                     wallpaperSection("Recently added", subtitle: "From your Studio library", items: Array(library.items.prefix(8)))
                     wallpaperSection("Your favourites", subtitle: "A little closer to home", items: Array(library.items.filter(\.isFavorite).prefix(8)))
                 }
+                categoryBrowser
+                LiveWallpaperCatalogueSection(library: library, engine: engine, selectedCategory: category)
                 HStack {
                     VStack(alignment: .leading, spacing: 7) {
                         Text("Beyond your library").font(.title2.weight(.semibold))
@@ -152,9 +239,10 @@ struct DiscoverView: View {
                 VStack(alignment: .leading, spacing: 15) {
                     Text("A DESKTOP, REIMAGINED").font(.caption.weight(.semibold)).tracking(1.7).foregroundStyle(Color(red: 0.72, green: 0.76, blue: 0.64))
                     Text("Find your\natmosphere.").font(.system(size: 43, weight: .medium, design: .serif)).lineSpacing(-2)
-                    Text("A considered home for moving images, still art, and the details that make your Mac yours.").font(.title3).foregroundStyle(.secondary).frame(maxWidth: 470, alignment: .leading)
+                Text("A considered home for moving images and the details that make your Mac yours.").font(.title3).foregroundStyle(.secondary).frame(maxWidth: 470, alignment: .leading)
                     HStack(spacing: 12) {
-                        Button { ImportCoordinator.present(library: library) } label: { Label("Import artwork", systemImage: "plus") }.buttonStyle(.borderedProminent).tint(studioAccent)
+                        Button { ImportCoordinator.present(library: library) } label: { Label("Import Wallpapers", systemImage: "square.and.arrow.down") }
+                            .buttonStyle(.borderedProminent).tint(studioAccent).disabled(library.isImporting)
                         Button("Browse Community") { section = .community }.buttonStyle(.bordered)
                     }.padding(.top, 8)
                 }
@@ -222,7 +310,16 @@ struct DiscoverView: View {
     private var libraryScreen: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 25) {
-                pageHeading("My Library", subtitle: "Your wallpapers, organized and ready for the desktop.")
+                HStack(alignment: .bottom, spacing: 20) {
+                    pageHeading("My Library", subtitle: "Your wallpapers, organized and ready for the desktop.")
+                    Spacer(minLength: 10)
+                    Button { ImportCoordinator.present(library: library) } label: {
+                        Label("Import Wallpapers", systemImage: "square.and.arrow.down")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(library.isImporting)
+                }
                 categoryBrowser
                 HStack(spacing: 8) {
                     ForEach(["All", "Video", "Still"], id: \.self) { value in
@@ -241,11 +338,66 @@ struct DiscoverView: View {
                 if localItems.isEmpty {
                     ContentUnavailableView(searchText.isEmpty ? "Your gallery starts here" : "No matches", systemImage: "photo.on.rectangle.angled", description: Text(searchText.isEmpty ? "Import a still or video. Your wallpapers stay on this Mac." : "Try another search or filter."))
                         .frame(maxWidth: .infinity, minHeight: 310)
-                    Button { ImportCoordinator.present(library: library) } label: { Label("Import Wallpapers…", systemImage: "plus") }.buttonStyle(.borderedProminent)
                 } else {
                     wallpaperGrid(localItems)
                 }
             }.padding(32).frame(maxWidth: 1500, alignment: .leading).frame(maxWidth: .infinity)
+        }
+        .dropDestination(for: URL.self, action: { urls, _ in
+            let files = urls.filter(\.isFileURL)
+            guard !files.isEmpty, !library.isImporting else { return false }
+            library.beginImport(files)
+            return true
+        }, isTargeted: { isLibraryDropTargeted = $0 })
+        .overlay {
+            if isLibraryDropTargeted {
+                RoundedRectangle(cornerRadius: 18)
+                    .strokeBorder(studioAccent.opacity(0.85), style: StrokeStyle(lineWidth: 2, dash: [8, 5]))
+                    .background(studioAccent.opacity(0.08), in: RoundedRectangle(cornerRadius: 18))
+                    .overlay {
+                        Label("Drop wallpapers to import", systemImage: "square.and.arrow.down")
+                            .font(.title3.weight(.semibold)).padding(.horizontal, 20).padding(.vertical, 13)
+                            .background(.regularMaterial, in: Capsule())
+                    }
+                    .padding(12)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    @ViewBuilder private var importFeedback: some View {
+        if let progress = library.importProgress, library.isImporting {
+            HStack(spacing: 12) {
+                ProgressView().controlSize(.small)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(progress.phase) · \(min(progress.completed + 1, progress.total)) of \(progress.total)")
+                        .font(.subheadline.weight(.semibold))
+                    Text(progress.filename).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Button("Cancel") { library.cancelImport() }
+                    .buttonStyle(.bordered).disabled(progress.phase == "Cancelling…")
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .frame(maxWidth: 620)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(.primary.opacity(0.08)))
+            .shadow(color: .black.opacity(0.12), radius: 18, y: 6)
+        } else if let summary = library.importSummary {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: summary.hasPrefix("Imported") ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                    .foregroundStyle(summary.hasPrefix("Imported") ? .green : .orange)
+                    .padding(.top, 2)
+                Text(summary).font(.subheadline).lineLimit(5)
+                Spacer(minLength: 6)
+                Button { library.dismissImportSummary() } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.plain).help("Dismiss import result")
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .frame(maxWidth: 620)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(.primary.opacity(0.08)))
+            .shadow(color: .black.opacity(0.12), radius: 18, y: 6)
         }
     }
 
@@ -350,17 +502,306 @@ struct DiscoverView: View {
     private var widgetsScreen: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                pageHeading("Widgets", subtitle: "Small, glanceable details for a desktop that feels like yours.")
-                Text("A little more atmosphere").font(.system(size: 28, weight: .medium, design: .serif))
-                Text("Add Studio widgets from Edit Widgets on your desktop. macOS controls where they appear and how often they refresh.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                HStack(alignment: .top, spacing: 18) {
-                    widgetGalleryCard("Clock & Date", sizes: "Small · Medium · Large") { widgetPreview }
-                    widgetGalleryCard("Favourite Wallpaper", sizes: "Small · Medium · Large") { favoriteWidgetPreview }
-                    widgetGalleryCard("Countdown", sizes: "Small · Medium · Large") { countdownWidgetPreview }
+                pageHeading("Desktop Widgets", subtitle: "Place a small set of useful, native widgets across your displays.")
+                desktopWidgetManagerSection
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("WidgetKit").font(.title3.weight(.semibold))
+                    Text("These system-managed widgets use macOS placement and refresh scheduling.").font(.callout).foregroundStyle(.secondary)
+                    HStack(alignment: .top, spacing: 18) {
+                        widgetGalleryCard("Clock & Date", sizes: "Small · Medium · Large") { widgetPreview }
+                        widgetGalleryCard("Favourite Wallpaper", sizes: "Small · Medium · Large") { favoriteWidgetPreview }
+                        widgetGalleryCard("Countdown", sizes: "Small · Medium · Large") { countdownWidgetPreview }
+                    }
                 }
                 Label("Your favourite image and countdown date are shared with the widget extension through Studio’s private App Group.", systemImage: "lock.shield")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }.padding(32).frame(maxWidth: 1200, alignment: .leading).frame(maxWidth: .infinity)
+        }
+    }
+
+    private var desktopWidgetManagerSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Desktop surfaces").font(.title3.weight(.semibold))
+                    Text("\(DesktopWidgetManager.supportedKinds.count) implemented surfaces · shared samplers · layouts stored per display.").font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(desktopWidgets.isEditing ? "Done Editing" : "Edit Desktop") {
+                    desktopWidgets.isEditing.toggle()
+                }.buttonStyle(.bordered).disabled(desktopWidgets.persistenceError != nil)
+                Menu("Add widget") {
+                    ForEach(DesktopWidgetManager.supportedKinds.sorted { $0.title < $1.title }) { kind in
+                        Menu(kind.title) {
+                            ForEach(engine.topology.displays) { display in
+                                Button(display.name) { desktopWidgets.add(kind, on: display.id) }
+                            }
+                        }.disabled(engine.topology.displays.isEmpty)
+                    }
+                }.buttonStyle(.borderedProminent).disabled(engine.topology.displays.isEmpty || desktopWidgets.persistenceError != nil)
+            }
+
+            if !desktopWidgets.document.scenes.isEmpty {
+                HStack(spacing: 12) {
+                    Picker("Desktop Scene", selection: Binding<UUID>(
+                        get: { desktopWidgets.activeScene?.id ?? desktopWidgets.document.scenes[0].id },
+                        set: { _ = desktopWidgets.activateScene($0) }
+                    )) {
+                        ForEach(desktopWidgets.document.scenes) { scene in
+                            Text(scene.name).tag(scene.id)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .frame(maxWidth: 250)
+
+                    Button("Save as New…") {
+                        sceneNameDraft = "\(desktopWidgets.activeScene?.name ?? "My Desktop") Copy"
+                        saveCurrentSceneAsCopy = true
+                        isNamingScene = true
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(desktopWidgets.activeScene == nil || desktopWidgets.persistenceError != nil)
+
+                    Button("Export…") { prepareScenePackageExport() }
+                        .buttonStyle(.bordered)
+                        .disabled(desktopWidgets.activeScene == nil || desktopWidgets.persistenceError != nil)
+
+                    Button("Import…") { isImportingScenePackage = true }
+                        .buttonStyle(.bordered)
+                        .disabled(engine.topology.displays.isEmpty || desktopWidgets.persistenceError != nil)
+
+                    Menu {
+                        Button("New Empty Scene…") {
+                            sceneNameDraft = "My Desktop"
+                            saveCurrentSceneAsCopy = false
+                            isNamingScene = true
+                        }
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .help("Create a Scene")
+                    .disabled(desktopWidgets.persistenceError != nil)
+                    Spacer(minLength: 0)
+                }
+            } else {
+                Button("Create your first Scene…") {
+                    sceneNameDraft = "My Desktop"
+                    saveCurrentSceneAsCopy = false
+                    isNamingScene = true
+                }
+                .buttonStyle(.bordered)
+                .disabled(desktopWidgets.persistenceError != nil)
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("First-party Scenes").font(.headline)
+                ForEach(DesktopScenePackage.firstParty) { package in
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(package.name).font(.subheadline.weight(.semibold))
+                            Text(package.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        Spacer(minLength: 8)
+                        Button("Install") { installScene(package) }
+                            .buttonStyle(.bordered).controlSize(.small)
+                            .disabled(engine.topology.displays.isEmpty || desktopWidgets.persistenceError != nil)
+                    }
+                    .padding(10).background(.quaternary.opacity(0.28), in: RoundedRectangle(cornerRadius: 9))
+                }
+            }
+
+            if let notice = desktopWidgets.sceneNotice {
+                Label(notice, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary)
+            }
+
+            if let issue = desktopWidgets.persistenceError {
+                Label(issue, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange)
+            }
+            if let scene = desktopWidgets.activeScene, !scene.widgets.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Performance for \(scene.name)").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        Spacer()
+                        Picker("Performance", selection: Binding(
+                            get: { scene.performanceProfile },
+                            set: { rawValue in
+                                if let profile = DesktopPerformanceProfile(rawValue: rawValue) {
+                                    desktopWidgets.setPerformanceProfile(profile)
+                                }
+                            }
+                        )) {
+                            ForEach(DesktopPerformanceProfile.allCases) { profile in
+                                Text(profile.title).tag(profile.rawValue)
+                            }
+                        }
+                        .pickerStyle(.menu).frame(width: 125)
+                    }
+                    Text("Controls shared system-monitor sampling; Low Power, thermal, and memory pressure can slow it further.")
+                        .font(.caption2).foregroundStyle(.tertiary)
+                    ForEach(scene.widgets) { widget in
+                        HStack(spacing: 12) {
+                            Image(systemName: "widget.small").foregroundStyle(.secondary).frame(width: 26)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(widget.kind.title).font(.headline)
+                                Text(engine.topology.displays.first(where: { $0.id == widget.displayID })?.name ?? "Display disconnected")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if desktopWidgets.isWindowOpen(widget.id) {
+                                Button("Close") { closeDesktopWidgetWindow(widget.id) }
+                                    .buttonStyle(.bordered)
+                            } else {
+                                Button("Open") { openDesktopWidgetWindow(widget.id) }
+                                    .buttonStyle(.bordered)
+                                    .disabled(!DesktopWidgetManager.supportedKinds.contains(widget.kind))
+                            }
+                            Button { desktopWidgets.remove(widget.id) } label: { Image(systemName: "trash") }
+                                .buttonStyle(.borderless).help("Remove widget")
+                        }
+                        .padding(12).background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                }
+            } else {
+                ContentUnavailableView("No desktop widgets yet", systemImage: "rectangle.on.rectangle.angled",
+                                       description: Text("Add a clock, calendar, countdown, focus timer, or note to a connected display."))
+            }
+
+            Text("Studio provides 20 first-party desktop widgets, including an opt-in microphone-level visualiser. Weather uses manually entered coordinates only after terms are accepted; Developer Status reads branch and tracked-change data from a repository you select. Sun & Moon uses coordinates you enter and no location permission. Tasks, notes and Daily Inspiration are local. The Calendar shows a month grid without personal agenda events; system monitors show Mac-wide samples. Desktop layering, Finder interaction and multi-Space behavior still need manual validation.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .alert("Name this Scene", isPresented: $isNamingScene) {
+            TextField("Scene name", text: $sceneNameDraft)
+            Button("Cancel", role: .cancel) { }
+            Button(saveCurrentSceneAsCopy ? "Save Copy" : "Create Scene") {
+                if saveCurrentSceneAsCopy {
+                    _ = desktopWidgets.saveActiveSceneAs(named: sceneNameDraft)
+                } else {
+                    desktopWidgets.createScene(named: sceneNameDraft)
+                }
+            }
+        } message: {
+            Text(saveCurrentSceneAsCopy ? "Save the current wallpaper, widget layout, theme and performance profile as a new Scene." : "Create an empty Scene for this desktop layout.")
+        }
+    }
+
+    private func installScene(_ package: DesktopScenePackage) {
+        let displays = engine.topology.displays
+        guard !displays.isEmpty else { return }
+        let wallpaper = package.resolvedWallpaperContentID.flatMap { contentID in
+            library.items.first { $0.sourceContentID == contentID }
+        }
+        let targets = displays.map { DesktopSceneDisplayTarget(id: $0.id, isPrimary: $0.isPrimary, isBuiltIn: $0.isBuiltIn) }
+        guard desktopWidgets.install(package, on: targets, wallpaperID: wallpaper?.id) != nil else {
+            desktopWidgets.setSceneNotice("Studio couldn’t install this Scene. The current desktop layout was kept.")
+            return
+        }
+        if wallpaper == nil, package.resolvedWallpaperContentID != nil {
+            desktopWidgets.setSceneNotice("\(package.name) was installed, but its wallpaper isn’t in your library. The current wallpaper was kept.")
+        }
+    }
+
+    private func reconcileDesktopWidgetWindows() {
+        let connectedDisplayIDs = Set(engine.topology.displays.map(\.id))
+        for widget in desktopWidgets.activeScene?.widgets ?? [] where DesktopWidgetManager.supportedKinds.contains(widget.kind) {
+            if connectedDisplayIDs.contains(widget.displayID) {
+                // WindowGroup value windows are keyed by widget ID, so repeated
+                // reconciliation focuses/reuses a window instead of creating duplicates.
+                openDesktopWidgetWindow(widget.id)
+            } else {
+                closeDesktopWidgetWindow(widget.id)
+            }
+        }
+    }
+
+    private func openDesktopWidgetWindow(_ id: UUID) {
+        guard desktopWidgets.requestWindow(id) else { return }
+        openWindow(id: "studio-desktop-widget", value: id)
+    }
+
+    private func closeDesktopWidgetWindow(_ id: UUID) {
+        desktopWidgets.cancelWindowRequest(id)
+        dismissWindow(id: "studio-desktop-widget", value: id)
+    }
+
+    private func applySceneWallpapers(_ scene: DesktopScene) {
+        guard !scene.wallpaperAssignments.isEmpty else {
+            if scene.preferredWallpaperContentID != nil {
+                desktopWidgets.setSceneNotice("\(scene.name)’s wallpaper isn’t in your library. The current wallpaper was kept; add the wallpaper to complete this Scene.")
+            } else if scene.packageID == nil {
+                desktopWidgets.setSceneNotice(nil)
+            }
+            return
+        }
+        let displays = engine.topology.displays
+        guard !displays.isEmpty else { return }
+        let resolved = displays.compactMap { display -> (StudioDisplay, Wallpaper)? in
+            guard let wallpaperID = scene.wallpaperAssignments[display.id],
+                  let wallpaper = library.items.first(where: { $0.id == wallpaperID }),
+                  FileManager.default.fileExists(atPath: library.file(for: wallpaper).path) else { return nil }
+            return (display, wallpaper)
+        }
+        guard resolved.count == displays.count else {
+            desktopWidgets.setSceneNotice("This Scene’s wallpaper isn’t available for every connected display. Current wallpapers were preserved.")
+            return
+        }
+        if Set(resolved.map { $0.1.id }).count == 1, let wallpaper = resolved.first?.1 {
+            engine.apply(wallpaper, from: library)
+        } else {
+            engine.setAssignmentMode(.independent)
+            for (display, wallpaper) in resolved {
+                engine.apply(wallpaper, to: display, from: library)
+            }
+        }
+        desktopWidgets.setSceneNotice(engine.errorMessage)
+    }
+
+    private func prepareScenePackageExport() {
+        guard let scene = desktopWidgets.activeScene else { return }
+        let targets = engine.topology.displays.map {
+            DesktopSceneDisplayTarget(id: $0.id, isPrimary: $0.isPrimary, isBuiltIn: $0.isBuiltIn)
+        }
+        let contentIDs = Dictionary(uniqueKeysWithValues: library.items.compactMap { wallpaper in
+            wallpaper.sourceContentID.map { (wallpaper.id, $0) }
+        })
+        do {
+            let package = try DesktopScenePackageExporter.makePackage(from: scene, displays: targets,
+                                                                       wallpaperContentIDs: contentIDs)
+            scenePackageToExport = DesktopScenePackageFile(package: package)
+            isExportingScenePackage = true
+        } catch DesktopScenePackageExportError.differentWallpapersPerDisplay {
+            desktopWidgets.setSceneNotice("This Scene uses different wallpapers per display. The current package format supports one wallpaper content ID.")
+        } catch DesktopScenePackageExportError.multipleDisplaysOfSameRole {
+            desktopWidgets.setSceneNotice("This Scene uses multiple built-in or multiple external displays. The package display-role format cannot preserve those assignments yet.")
+        } catch DesktopScenePackageExportError.incompleteWallpaperAssignments {
+            desktopWidgets.setSceneNotice("This Scene has wallpaper assignments for only some connected displays. The package format cannot preserve a partial display assignment yet.")
+        } catch DesktopScenePackageExportError.wallpaperUnavailable {
+            desktopWidgets.setSceneNotice("A Scene wallpaper is not installed or has no stable content ID, so it cannot be exported as a portable package.")
+        } catch DesktopScenePackageExportError.disconnectedWidgetDisplay {
+            desktopWidgets.setSceneNotice("A widget is assigned to a disconnected display. Reconnect that display before exporting this Scene.")
+        } catch {
+            desktopWidgets.setSceneNotice("Studio couldn’t create a portable package for this Scene.")
+        }
+    }
+
+    private func importScenePackage(from result: Result<[URL], Error>) {
+        do {
+            let url = try result.get().first ?? { throw CocoaError(.fileReadNoSuchFile) }()
+            let didStartAccess = url.startAccessingSecurityScopedResource()
+            defer { if didStartAccess { url.stopAccessingSecurityScopedResource() } }
+            let package = try JSONDecoder().decode(DesktopScenePackage.self, from: Data(contentsOf: url)).validated()
+            let wallpaper = library.items.first {
+                $0.sourceContentID == package.wallpaperContentID &&
+                FileManager.default.fileExists(atPath: library.file(for: $0).path)
+            }
+            let displays = engine.topology.displays.map {
+                DesktopSceneDisplayTarget(id: $0.id, isPrimary: $0.isPrimary, isBuiltIn: $0.isBuiltIn)
+            }
+            guard desktopWidgets.install(package, on: displays, wallpaperID: wallpaper?.id) != nil else {
+                desktopWidgets.setSceneNotice("Studio rejected this Scene package. Check its schema, layout values, and connected displays.")
+                return
+            }
+        } catch {
+            desktopWidgets.setSceneNotice("Scene import failed validation or could not be read: \(error.localizedDescription)")
         }
     }
 
@@ -423,9 +864,9 @@ struct DiscoverView: View {
     }
 
     private func wallpaperGrid(_ items: [Wallpaper]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 18)], alignment: .leading, spacing: 22) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 340), spacing: 18)], alignment: .leading, spacing: 24) {
             ForEach(items) { item in
-                WallpaperCard(item: item, posterURL: library.poster(for: item), isActive: item.id == library.activeID) {
+                WallpaperCard(item: item, posterURL: library.poster(for: item), isActive: item.id == library.activeID || library.displayAssignments.values.contains(where: { $0.wallpaperID == item.id })) {
                     selectedWallpaper = item
                 } apply: { engine.apply(item, from: library) } toggleFavorite: {
                     withAnimation(.snappy(duration: 0.18)) { library.toggleFavorite(item.id) }
@@ -448,6 +889,12 @@ struct DiscoverView: View {
             Rectangle().fill(Color(nsColor: .underPageBackgroundColor)).overlay(Image(systemName: "photo").font(.system(size: 44)).foregroundStyle(.tertiary))
         }
     }
+}
+
+@MainActor
+private func availableStudioCategories(library: Library) -> [String] {
+    let catalogueCategories = LiveWallpaperCatalogueDocument.load()?.items.map(\.category) ?? []
+    return Set((catalogueCategories + library.items.map(\.category)).filter { $0 != "All" }).sorted()
 }
 
 private func categorySymbol(_ value: String) -> String {
@@ -501,7 +948,7 @@ private struct WallpaperDetailView: View {
                     }
                     Picker("Category", selection: $category) {
                         Text("Uncategorised").tag("All")
-                        ForEach(studioCategories, id: \.self) { Text($0).tag($0) }
+                        ForEach(availableStudioCategories(library: library), id: \.self) { Text($0).tag($0) }
                     }.frame(maxWidth: 260).onChange(of: category) { _, value in library.setCategory(value, for: item.id) }
                 }
                 Spacer()
@@ -587,12 +1034,69 @@ private struct CollectionWallpaperRow: View {
 
 @MainActor
 enum PosterImageCache {
-    private static let cache = NSCache<NSURL, NSImage>()
+    static let countLimit = 32
+    static let estimatedCostLimit = 64 * 1_024 * 1_024
+    static let menuThumbnailCountLimit = 64
+    static let menuThumbnailCostLimit = 16 * 1_024 * 1_024
+
+    private static let cache: NSCache<NSURL, NSImage> = {
+        let cache = NSCache<NSURL, NSImage>()
+        cache.countLimit = countLimit
+        cache.totalCostLimit = estimatedCostLimit
+        return cache
+    }()
+
+    private static let menuThumbnailCache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = menuThumbnailCountLimit
+        cache.totalCostLimit = menuThumbnailCostLimit
+        return cache
+    }()
+
     static func image(for url: URL) -> NSImage? {
         let key = url as NSURL
         if let cached = cache.object(forKey: key) { return cached }
         guard let image = NSImage(contentsOf: url) else { return nil }
-        cache.setObject(image, forKey: key)
+        let fileSize = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
+        let pixelSizes = image.representations.map { ($0.pixelsWide, $0.pixelsHigh) }
+        cache.setObject(image, forKey: key,
+                        cost: estimatedMemoryCost(pixelSizes: pixelSizes, fallbackFileSize: fileSize))
         return image
+    }
+
+    static func menuThumbnail(for url: URL, maxPixelSize: Int = 256) -> NSImage? {
+        guard maxPixelSize > 0 else { return nil }
+        let key = "\(url.standardizedFileURL.path)#\(maxPixelSize)" as NSString
+        if let cached = menuThumbnailCache.object(forKey: key) { return cached }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              CGImageSourceGetCount(source) > 0 else { return nil }
+        let properties = CGImageSourceCopyProperties(source, nil) as? [CFString: Any] ?? [:]
+        let index = ImageSourcePrimaryIndex.resolve(imageCount: CGImageSourceGetCount(source), properties: properties)
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, index, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceCreateThumbnailWithTransform: true
+        ] as CFDictionary) else { return nil }
+        let image = NSImage(cgImage: cgImage, size: .zero)
+        let cost = estimatedMemoryCost(pixelSizes: [(cgImage.width, cgImage.height)], fallbackFileSize: 1)
+        menuThumbnailCache.setObject(image, forKey: key, cost: cost)
+        return image
+    }
+
+    static func estimatedMemoryCost(pixelSizes: [(Int, Int)], fallbackFileSize: Int64) -> Int {
+        var total = 0
+        for (rawWidth, rawHeight) in pixelSizes {
+            guard rawWidth > 0, rawHeight > 0 else { continue }
+            let width = min(rawWidth, estimatedCostLimit)
+            let height = min(rawHeight, estimatedCostLimit)
+            let (pixels, pixelOverflow) = width.multipliedReportingOverflow(by: height)
+            let (bytes, byteOverflow) = pixels.multipliedReportingOverflow(by: 4)
+            if pixelOverflow || byteOverflow { return estimatedCostLimit }
+            let (sum, sumOverflow) = total.addingReportingOverflow(bytes)
+            if sumOverflow || sum >= estimatedCostLimit { return estimatedCostLimit }
+            total = sum
+        }
+        if total > 0 { return max(total, 1) }
+        return Int(min(max(fallbackFileSize, 1), Int64(estimatedCostLimit)))
     }
 }

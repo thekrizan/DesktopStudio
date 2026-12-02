@@ -1,0 +1,544 @@
+{
+  "schemaVersion": 2,
+  "sourcePolicy": "Metadata-only source listings; downloads are always explicit. On 2026-11-29, ten NOAA and four NASA Image and Video Library candidates passed AVFoundation metadata checks, SHA-256 verification, and Studio import. On this validation host, poster extraction and AVPlayer pixel-buffer output failed for all fourteen with AVFoundation -11821 / VideoToolbox -12911; none is validated as playable. Video import preserves the validated source when optional poster extraction fails, but users must treat decoder failure as a playback error. The URLSession download path was exercised for one NOAA and one NASA file. SHA-256 pins are enforced on download. No media is bundled or installed by this catalogue. Each candidate has one audio track whose content and rights remain unassessed. Source pages and attribution must remain with local records.",
+  "items": [
+    {
+      "id": "noaa-crossota-jellyfish",
+      "title": "Crossota Jellyfish",
+      "description": "A deep-water hydromedusa observed near Enigma Seamount during the 2016 Deepwater Exploration of the Marianas.",
+      "category": "Ocean",
+      "tags": [
+        "ocean",
+        "jellyfish",
+        "deep sea"
+      ],
+      "creator": "NOAA Ocean Exploration",
+      "sourceName": "NOAA Ocean Exploration",
+      "sourcePageURL": "https://oceanexplorer.noaa.gov/multimedia/video-playlist-best-jellyfish/",
+      "directMediaURL": "https://oceanexplorer.noaa.gov/wp-content/uploads/2018/07/0424-jelly-1920x1080-2.mp4",
+      "licenseName": "Public domain unless otherwise noted; NOAA source page shows NOAA credit and no copyright notice observed",
+      "licenseURL": "https://oceanexplorer.noaa.gov/faqs/",
+      "attribution": "NOAA Ocean Exploration, 2016 Deepwater Exploration of the Marianas.",
+      "resolution": {
+        "width": 1920,
+        "height": 1080
+      },
+      "duration": 42.708,
+      "frameRate": 29.97003,
+      "codec": "avc1",
+      "estimatedFileSize": 48766249,
+      "sha256": "4a43dac46c276edd8ceb258dea9cfaa3afc800d8b21a8725910739a54b22148d",
+      "posterURL": null,
+      "mediaStatus": "source-listed-not-downloaded",
+      "audioStatus": "one-track-content-rights-unassessed",
+      "version": "1.0.0",
+      "mediaType": "video",
+      "compatibility": {
+        "minimumMacOSVersion": "14.0",
+        "container": "mp4",
+        "playbackAPI": "AVFoundation"
+      },
+      "publicationState": "catalogue-only"
+    },
+    {
+      "id": "noaa-red-jellyfish",
+      "title": "Red Jellyfish",
+      "description": "Red jellyfish in the water column during the 2023 Shakedown and EXPRESS West Coast Exploration.",
+      "category": "Ocean",
+      "tags": [
+        "ocean",
+        "jellyfish",
+        "deep sea"
+      ],
+      "creator": "NOAA Ocean Exploration",
+      "sourceName": "NOAA Ocean Exploration",
+      "sourcePageURL": "https://oceanexplorer.noaa.gov/multimedia/okeanos-explorations-express-ex2301-gallery-media-ex2301-dive08-redjelly/",
+      "directMediaURL": "https://oceanexplorer.noaa.gov/wp-content/uploads/2023/04/ex2301-dive08-redjelly-1280x720-1.mp4",
+      "licenseName": "Public domain unless otherwise noted; NOAA source page shows NOAA credit and no copyright notice observed",
+      "licenseURL": "https://oceanexplorer.noaa.gov/faqs/",
+      "attribution": "NOAA Ocean Exploration, 2023 Shakedown + EXPRESS West Coast Exploration.",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "duration": 46.2462,
+      "frameRate": 29.97003,
+      "codec": "avc1",
+      "estimatedFileSize": 30308272,
+      "sha256": "67a778fc438a40478e347f52bf35b2ca329fd8de3bee22d8ad10f5004b689d0d",
+      "posterURL": null,
+      "mediaStatus": "source-listed-not-downloaded",
+      "audioStatus": "one-track-content-rights-unassessed",
+      "version": "1.0.0",
+      "mediaType": "video",
+      "compatibility": {
+        "minimumMacOSVersion": "14.0",
+        "container": "mp4",
+        "playbackAPI": "AVFoundation"
+      },
+      "publicationState": "catalogue-only"
+    },
+    {
+      "id": "noaa-pinnoctopus",
+      "title": "Deep Ocean Octopus",
+      "description": "A Pinnoctopus approaches an ROV and settles into sediment during the Beyond the Blue expedition.",
+      "category": "Ocean",
+      "tags": [
+        "ocean",
+        "octopus",
+        "deep sea"
+      ],
+      "creator": "NOAA Ocean Exploration",
+      "sourceName": "NOAA Ocean Exploration",
+      "sourcePageURL": "https://oceanexplorer.noaa.gov/multimedia/octopus-3/",
+      "directMediaURL": "https://oceanexplorer.noaa.gov/wp-content/uploads/2026/10/ex2502-dive04-0323-pinnoctopus_1920x1080.mp4",
+      "licenseName": "Public domain unless otherwise noted; NOAA source page shows NOAA credit and no copyright notice observed",
+      "licenseURL": "https://oceanexplorer.noaa.gov/faqs/",
+      "attribution": "NOAA Ocean Exploration, 2025 Beyond the Blue.",
+      "resolution": {
+        "width": 1920,
+        "height": 1080
+      },
+      "duration": 76.743333,
+      "frameRate": 29.97003,
+      "codec": "avc1",
+      "estimatedFileSize": 40145569,
+      "sha256": "27eea5e10838e5b05cd87ac5e9ab4ff80aba6aa7311f8c1ab19eb2d4f5e61e5b",
+      "posterURL": null,
+      "mediaStatus": "source-listed-not-downloaded",
+      "audioStatus": "one-track-content-rights-unassessed",
+      "version": "1.0.0",
+      "mediaType": "video",
+      "compatibility": {
+        "minimumMacOSVersion": "14.0",
+        "container": "mp4",
+        "playbackAPI": "AVFoundation"
+      },
+      "publicationState": "catalogue-only"
+    },
+    {
+      "id": "noaa-bigfin-squid",
+      "title": "Bigfin Squid",
+      "description": "Rare bigfin squid footage recorded at depth during Windows to the Deep 2021.",
+      "category": "Ocean",
+      "tags": [
+        "ocean",
+        "squid",
+        "deep sea"
+      ],
+      "creator": "NOAA Ocean Exploration",
+      "sourceName": "NOAA Ocean Exploration",
+      "sourcePageURL": "https://oceanexplorer.noaa.gov/multimedia/video-playlist-ex2107-bigfinsquid/",
+      "directMediaURL": "https://oceanexplorer.noaa.gov/wp-content/uploads/2021/11/dive10-bigfin-squid-1280x720-2.mp4",
+      "licenseName": "Public domain unless otherwise noted; NOAA source page shows NOAA credit and no copyright notice observed",
+      "licenseURL": "https://oceanexplorer.noaa.gov/faqs/",
+      "attribution": "NOAA Ocean Exploration, Windows to the Deep 2021.",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "duration": 93.460033,
+      "frameRate": 29.97003,
+      "codec": "avc1",
+      "estimatedFileSize": 94219718,
+      "sha256": "101cc05213ed232d8ece4b8f4f793b0fa8c56381080d2276a0ddc811f6cb1065",
+      "posterURL": null,
+      "mediaStatus": "source-listed-not-downloaded",
+      "audioStatus": "one-track-content-rights-unassessed",
+      "version": "1.0.0",
+      "mediaType": "video",
+      "compatibility": {
+        "minimumMacOSVersion": "14.0",
+        "container": "mp4",
+        "playbackAPI": "AVFoundation"
+      },
+      "publicationState": "catalogue-only"
+    },
+    {
+      "id": "noaa-jellyfish-dive03",
+      "title": "Jellyfish at 900 Meters",
+      "description": "A narcomedusae jellyfish cruises through the water column during Windows to the Deep 2021.",
+      "category": "Ocean",
+      "tags": [
+        "ocean",
+        "jellyfish",
+        "deep sea"
+      ],
+      "creator": "NOAA Ocean Exploration",
+      "sourceName": "NOAA Ocean Exploration",
+      "sourcePageURL": "https://oceanexplorer.noaa.gov/multimedia/okeanos-explorations-ex2107-gallery-media-dive03-jellyfish/",
+      "directMediaURL": "https://oceanexplorer.noaa.gov/wp-content/uploads/2021/11/dive03-jellyfish-1280x720-1.mp4",
+      "licenseName": "Public domain unless otherwise noted; NOAA source page lists NOAA Ocean Exploration credit",
+      "licenseURL": "https://oceanexplorer.noaa.gov/faqs/",
+      "attribution": "NOAA Ocean Exploration, Windows to the Deep 2021.",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "duration": 40.123422,
+      "frameRate": 23.976023,
+      "codec": "avc1",
+      "estimatedFileSize": 51856690,
+      "sha256": "c5c4cfde44b1529e9bbb8ad98902403362c3a8453f6d29f09d90c2b339f092d7",
+      "posterURL": null,
+      "mediaStatus": "source-listed-not-downloaded",
+      "audioStatus": "one-track-content-rights-unassessed",
+      "version": "1.0.0",
+      "mediaType": "video",
+      "compatibility": {
+        "minimumMacOSVersion": "14.0",
+        "container": "mp4",
+        "playbackAPI": "AVFoundation"
+      },
+      "publicationState": "catalogue-only"
+    },
+    {
+      "id": "noaa-cyanea-jellyfish",
+      "title": "Cyanea Jellyfish",
+      "description": "A large Cyanea jellyfish drifts through surface waters above Keller Canyon.",
+      "category": "Ocean",
+      "tags": [
+        "ocean",
+        "jellyfish",
+        "deep sea"
+      ],
+      "creator": "NOAA Ocean Exploration",
+      "sourceName": "NOAA Ocean Exploration",
+      "sourcePageURL": "https://oceanexplorer.noaa.gov/multimedia/video-playlist-invert-jellyfish/",
+      "directMediaURL": "https://oceanexplorer.noaa.gov/wp-content/uploads/2018/07/jelly-1280x720-1.mp4",
+      "licenseName": "Public domain unless otherwise noted; NOAA source page lists NOAA Ocean Exploration credit",
+      "licenseURL": "https://oceanexplorer.noaa.gov/faqs/",
+      "attribution": "NOAA Ocean Exploration, Windows to the Deep 2018.",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "duration": 41.307933,
+      "frameRate": 29.970032,
+      "codec": "avc1",
+      "estimatedFileSize": 15228968,
+      "sha256": "01f9279fd5c71bf0d983e0a6e5da0326e0fb3957f3bcb61417dcd6eec0b8776b",
+      "posterURL": null,
+      "mediaStatus": "source-listed-not-downloaded",
+      "audioStatus": "one-track-content-rights-unassessed",
+      "version": "1.0.0",
+      "mediaType": "video",
+      "compatibility": {
+        "minimumMacOSVersion": "14.0",
+        "container": "mp4",
+        "playbackAPI": "AVFoundation"
+      },
+      "publicationState": "catalogue-only"
+    },
+    {
+      "id": "noaa-gulf-jellyfish",
+      "title": "Poralia Jellyfish",
+      "description": "A jellyfish drifts near the seafloor during the Gulf of Mexico 2018 expedition.",
+      "category": "Ocean",
+      "tags": [
+        "ocean",
+        "jellyfish",
+        "deep sea"
+      ],
+      "creator": "NOAA Ocean Exploration",
+      "sourceName": "NOAA Ocean Exploration",
+      "sourcePageURL": "https://oceanexplorer.noaa.gov/multimedia/video-shorts-ex1803-jelly/",
+      "directMediaURL": "https://oceanexplorer.noaa.gov/wp-content/uploads/2021/02/ex1803-jelly.mp4",
+      "licenseName": "Public domain unless otherwise noted; NOAA source page lists NOAA Ocean Exploration credit",
+      "licenseURL": "https://oceanexplorer.noaa.gov/faqs/",
+      "attribution": "NOAA Ocean Exploration, Gulf of Mexico 2018.",
+      "resolution": {
+        "width": 1920,
+        "height": 1080
+      },
+      "duration": 45.311933,
+      "frameRate": 29.970028,
+      "codec": "avc1",
+      "estimatedFileSize": 18509934,
+      "sha256": "a547bcd3ca4685864d6c6909d47470b2218857b54aa052d4bb7e581508b6622c",
+      "posterURL": null,
+      "mediaStatus": "source-listed-not-downloaded",
+      "audioStatus": "one-track-content-rights-unassessed",
+      "version": "1.0.0",
+      "mediaType": "video",
+      "compatibility": {
+        "minimumMacOSVersion": "14.0",
+        "container": "mp4",
+        "playbackAPI": "AVFoundation"
+      },
+      "publicationState": "catalogue-only"
+    },
+    {
+      "id": "noaa-redjelly-dive07",
+      "title": "Red Jellyfish Drift",
+      "description": "Red Poralia jellyfish drift through marine snow during the 2023 West Coast exploration.",
+      "category": "Ocean",
+      "tags": [
+        "ocean",
+        "jellyfish",
+        "deep sea"
+      ],
+      "creator": "NOAA Ocean Exploration",
+      "sourceName": "NOAA Ocean Exploration",
+      "sourcePageURL": "https://oceanexplorer.noaa.gov/multimedia/okeanos-explorations-express-ex2301-gallery-media-ex2301-dive07-redjelly/",
+      "directMediaURL": "https://oceanexplorer.noaa.gov/wp-content/uploads/2023/04/ex2301-dive07-redjelly-1280x720-1.mp4",
+      "licenseName": "Public domain unless otherwise noted; NOAA source page lists NOAA Ocean Exploration credit",
+      "licenseURL": "https://oceanexplorer.noaa.gov/faqs/",
+      "attribution": "NOAA Ocean Exploration, 2023 Shakedown + EXPRESS West Coast Exploration.",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "duration": 59.526133,
+      "frameRate": 29.97003,
+      "codec": "avc1",
+      "estimatedFileSize": 47494859,
+      "sha256": "f21a2ccbaf741048152af2d66d82ac9c82e1493003cc77d84e431a875bf4f80c",
+      "posterURL": null,
+      "mediaStatus": "source-listed-not-downloaded",
+      "audioStatus": "one-track-content-rights-unassessed",
+      "version": "1.0.0",
+      "mediaType": "video",
+      "compatibility": {
+        "minimumMacOSVersion": "14.0",
+        "container": "mp4",
+        "playbackAPI": "AVFoundation"
+      },
+      "publicationState": "catalogue-only"
+    },
+    {
+      "id": "noaa-tiny-red-jelly",
+      "title": "Tiny Red Jellyfish",
+      "description": "A small red jellyfish cruises above the seabed during North Atlantic Stepping Stones.",
+      "category": "Ocean",
+      "tags": [
+        "ocean",
+        "jellyfish",
+        "deep sea"
+      ],
+      "creator": "NOAA Ocean Exploration",
+      "sourceName": "NOAA Ocean Exploration",
+      "sourcePageURL": "https://oceanexplorer.noaa.gov/multimedia/okeanos-explorations-ex2104-dives-dive07-media-dive07-jelly/",
+      "directMediaURL": "https://oceanexplorer.noaa.gov/wp-content/uploads/2025/05/dive07-jelly-1280x720-2.mp4",
+      "licenseName": "Public domain unless otherwise noted; NOAA source page lists NOAA Ocean Exploration credit",
+      "licenseURL": "https://oceanexplorer.noaa.gov/faqs/",
+      "attribution": "NOAA Ocean Exploration, 2021 North Atlantic Stepping Stones.",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "duration": 26.818456,
+      "frameRate": 23.976025,
+      "codec": "avc1",
+      "estimatedFileSize": 49270793,
+      "sha256": "d4641212c4da989742f1922e1c2578ca41c71d799450421cc66e3666a693d6fe",
+      "posterURL": null,
+      "mediaStatus": "source-listed-not-downloaded",
+      "audioStatus": "one-track-content-rights-unassessed",
+      "version": "1.0.0",
+      "mediaType": "video",
+      "compatibility": {
+        "minimumMacOSVersion": "14.0",
+        "container": "mp4",
+        "playbackAPI": "AVFoundation"
+      },
+      "publicationState": "catalogue-only"
+    },
+    {
+      "id": "noaa-redjelly-dive20",
+      "title": "Red Jellyfish in the Water Column",
+      "description": "A Poralia jellyfish moves through a midwater exploration tract in the North Atlantic.",
+      "category": "Ocean",
+      "tags": [
+        "ocean",
+        "jellyfish",
+        "deep sea"
+      ],
+      "creator": "NOAA Ocean Exploration",
+      "sourceName": "NOAA Ocean Exploration",
+      "sourcePageURL": "https://oceanexplorer.noaa.gov/multimedia/okeanos-explorations-ex2104-gallery-media-redjelly/",
+      "directMediaURL": "https://oceanexplorer.noaa.gov/wp-content/uploads/2021/08/ex2104-dive20-redjelly-1280x720-3.mp4",
+      "licenseName": "Public domain unless otherwise noted; NOAA source page lists NOAA Ocean Exploration credit",
+      "licenseURL": "https://oceanexplorer.noaa.gov/faqs/",
+      "attribution": "NOAA Ocean Exploration, 2021 North Atlantic Stepping Stones.",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "duration": 33.5335,
+      "frameRate": 23.976023,
+      "codec": "avc1",
+      "estimatedFileSize": 64482656,
+      "sha256": "d41a395bd62725077d86eb9e64d180d91c2fa15afa386dc047edde0724455fa9",
+      "posterURL": null,
+      "mediaStatus": "source-listed-not-downloaded",
+      "audioStatus": "one-track-content-rights-unassessed",
+      "version": "1.0.0",
+      "mediaType": "video",
+      "compatibility": {
+        "minimumMacOSVersion": "14.0",
+        "container": "mp4",
+        "playbackAPI": "AVFoundation"
+      },
+      "publicationState": "catalogue-only"
+    },
+    {
+      "id": "nasa-solar-flare-trio",
+      "title": "April 2017 Solar Flare Trio",
+      "description": "NASA’s Solar Dynamics Observatory captured three mid-level solar flares emitted on April 2–3, 2017.",
+      "category": "Solar",
+      "tags": [
+        "sun",
+        "solar flare",
+        "SDO",
+        "space weather"
+      ],
+      "creator": "NASA Goddard Space Flight Center; Genna Duberstein and Tom Bridgman",
+      "sourceName": "NASA Image and Video Library",
+      "sourcePageURL": "https://images.nasa.gov/details/GSFC_20170403_Trio_m12563_SolarFlares",
+      "directMediaURL": "https://images-assets.nasa.gov/video/GSFC_20170403_Trio_m12563_SolarFlares/GSFC_20170403_Trio_m12563_SolarFlares~large.mp4",
+      "licenseName": "NASA media usage guidance; no individual third-party copyright notice observed on the source record",
+      "licenseURL": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "attribution": "NASA's Goddard Space Flight Center. Video by Genna Duberstein and Tom Bridgman.",
+      "resolution": {
+        "width": 1920,
+        "height": 1080
+      },
+      "duration": 82.451667,
+      "frameRate": 30.0,
+      "codec": "avc1",
+      "estimatedFileSize": 49879392,
+      "sha256": "af863fd82a7ad7c05ee3ee54a3d5f2a3fc42bb6f78b89e1e89e8803b6a69234b",
+      "posterURL": null,
+      "mediaStatus": "source-listed-not-downloaded",
+      "audioStatus": "one-track-content-rights-unassessed",
+      "version": "1.0.0",
+      "mediaType": "video",
+      "compatibility": {
+        "minimumMacOSVersion": "14.0",
+        "container": "mp4",
+        "playbackAPI": "AVFoundation"
+      },
+      "publicationState": "catalogue-only"
+    },
+    {
+      "id": "nasa-earth-at-night",
+      "title": "Earth at Night",
+      "description": "NASA’s Black Marble nighttime map reveals human activity and city lights across Earth.",
+      "category": "Earth",
+      "tags": [
+        "earth",
+        "night lights",
+        "satellite",
+        "Black Marble"
+      ],
+      "creator": "NASA Goddard Space Flight Center; Kathryn Mersmann, Joshua Stevens, Mike Carlowicz, Kate Ramsayer, Miguel Roman",
+      "sourceName": "NASA Image and Video Library",
+      "sourcePageURL": "https://images.nasa.gov/details/GSFC_20170412_Lights_m12573_EarthAtNight",
+      "directMediaURL": "https://images-assets.nasa.gov/video/GSFC_20170412_Lights_m12573_EarthAtNight/GSFC_20170412_Lights_m12573_EarthAtNight~large.mp4",
+      "licenseName": "NASA media usage guidance; no individual third-party copyright notice observed on the source record",
+      "licenseURL": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "attribution": "NASA's Goddard Space Flight Center. Visualization and production by the NASA Earth at Night team.",
+      "resolution": {
+        "width": 1920,
+        "height": 1080
+      },
+      "duration": 83.262667,
+      "frameRate": 30.0,
+      "codec": "avc1",
+      "estimatedFileSize": 49735282,
+      "sha256": "e80afbba827df3062f093a96894f1b35afc591b7c293d07791eb9b4a95faeb9d",
+      "posterURL": null,
+      "mediaStatus": "source-listed-not-downloaded",
+      "audioStatus": "one-track-content-rights-unassessed",
+      "version": "1.0.0",
+      "mediaType": "video",
+      "compatibility": {
+        "minimumMacOSVersion": "14.0",
+        "container": "mp4",
+        "playbackAPI": "AVFoundation"
+      },
+      "publicationState": "catalogue-only"
+    },
+    {
+      "id": "nasa-aurora-steve",
+      "title": "The Aurora Named STEVE",
+      "description": "Ground and satellite observations examine STEVE, a narrow purple ribbon of light in Earth's upper atmosphere.",
+      "category": "Atmospheric",
+      "tags": [
+        "aurora",
+        "atmosphere",
+        "space weather",
+        "Earth"
+      ],
+      "creator": "NASA Goddard Space Flight Center",
+      "sourceName": "NASA Image and Video Library",
+      "sourcePageURL": "https://images.nasa.gov/details/GSFC_20180314_Aurora_m12865_Steve",
+      "directMediaURL": "https://images-assets.nasa.gov/video/GSFC_20180314_Aurora_m12865_Steve/GSFC_20180314_Aurora_m12865_Steve~large.mp4",
+      "licenseName": "NASA media usage guidance; no individual third-party copyright notice observed on the source record",
+      "licenseURL": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "attribution": "NASA's Goddard Space Flight Center.",
+      "resolution": {
+        "width": 1920,
+        "height": 1080
+      },
+      "duration": 132.934,
+      "frameRate": 30.0,
+      "codec": "avc1",
+      "estimatedFileSize": 80244326,
+      "sha256": "39024264f11a09833974bbec75707853aabf275115dae8958ce34effaafbaf57",
+      "posterURL": null,
+      "mediaStatus": "source-listed-not-downloaded",
+      "audioStatus": "one-track-content-rights-unassessed",
+      "version": "1.0.0",
+      "mediaType": "video",
+      "compatibility": {
+        "minimumMacOSVersion": "14.0",
+        "container": "mp4",
+        "playbackAPI": "AVFoundation"
+      },
+      "publicationState": "catalogue-only"
+    },
+    {
+      "id": "nasa-black-hole-pair-simulation",
+      "title": "Spiraling Supermassive Black Holes",
+      "description": "A scientific simulation visualizes gas and light surrounding a pair of spiraling supermassive black holes.",
+      "category": "Space",
+      "tags": [
+        "black hole",
+        "simulation",
+        "astrophysics",
+        "space"
+      ],
+      "creator": "NASA Goddard Space Flight Center; Scott Wiessinger",
+      "sourceName": "NASA Image and Video Library",
+      "sourcePageURL": "https://images.nasa.gov/details/GSFC_20181002_SMBH_m13043_Simulation",
+      "directMediaURL": "https://images-assets.nasa.gov/video/GSFC_20181002_SMBH_m13043_Simulation/GSFC_20181002_SMBH_m13043_Simulation~large.mp4",
+      "licenseName": "NASA media usage guidance; no individual third-party copyright notice observed on the source record",
+      "licenseURL": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "attribution": "NASA's Goddard Space Flight Center. Video by Scott Wiessinger.",
+      "resolution": {
+        "width": 1920,
+        "height": 1080
+      },
+      "duration": 133.417667,
+      "frameRate": 30.0,
+      "codec": "avc1",
+      "estimatedFileSize": 86665895,
+      "sha256": "03862f247004a9e84ca29e7ebaffb793ce706f9071a40287445ca9a07244fd0d",
+      "posterURL": null,
+      "mediaStatus": "source-listed-not-downloaded",
+      "audioStatus": "one-track-content-rights-unassessed",
+      "version": "1.0.0",
+      "mediaType": "video",
+      "compatibility": {
+        "minimumMacOSVersion": "14.0",
+        "container": "mp4",
+        "playbackAPI": "AVFoundation"
+      },
+      "publicationState": "catalogue-only"
+    }
+  ],
+  "manifestID": "studio.first-party.wallpapers",
+  "manifestVersion": "1.0.0"
+}
