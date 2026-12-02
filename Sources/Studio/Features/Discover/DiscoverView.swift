@@ -298,8 +298,9 @@ struct DiscoverView: View {
         )
     }
 
-    private var discoverScreen: some View {
-        ScrollView {
+    private var discoverScreen: AnyView {
+        AnyView(
+            ScrollView {
             VStack(alignment: .leading, spacing: 30) {
                 discoverFeaturedContent
                 discoverLocalHighlights
@@ -311,7 +312,8 @@ struct DiscoverView: View {
             .frame(maxWidth: 1500, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
         }
-        .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: category)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: category)
+        )
     }
 
     private var welcomeHero: some View {
