@@ -56,13 +56,23 @@ final class StudioTests: XCTestCase {
     }
 
     @MainActor
-    func testInstalledSpotifyNotRunningIsReportedWithoutLaunchingIt() async throws {
+    func testSpotifyPollingHandlesInstalledAndMissingAppsWithoutLaunchingThem() async throws {
         let provider = SpotifyMediaProvider()
-        XCTAssertTrue(provider.isInstalled, "The test host is expected to have Spotify installed")
-        try XCTSkipIf(provider.isRunning, "Spotify is already running; do not change its playback state in a unit test")
+        try XCTSkipIf(provider.isRunning, "Spotify is already running; do not inspect or change its playback state in a unit test")
+
+        let installed = provider.isInstalled
         let state = await provider.snapshot()
-        guard case .unavailable(let message) = state else { return XCTFail("Expected unavailable state while Spotify is stopped") }
-        XCTAssertTrue(message.contains("not running"))
+        guard case .unavailable(let message) = state else {
+            return XCTFail("Expected a safe unavailable state when Spotify is not running")
+        }
+
+        if installed {
+            XCTAssertTrue(message.localizedCaseInsensitiveContains("not running"),
+                          "An installed but stopped Spotify app should be reported as not running")
+        } else {
+            XCTAssertTrue(message.localizedCaseInsensitiveContains("not installed"),
+                          "CI hosts without Spotify should report that it is not installed")
+        }
         XCTAssertFalse(provider.isRunning, "Polling must not launch Spotify")
     }
 
