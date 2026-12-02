@@ -223,32 +223,89 @@ struct DiscoverView: View {
         }
     }
 
+    private var featuredWallpaper: Wallpaper? {
+        if let active = library.items.first(where: { $0.id == library.activeID && $0.kind == "Video" }) {
+            return active
+        }
+        return library.items.first(where: { $0.kind == "Video" })
+    }
+
+    private var videoWallpapers: [Wallpaper] {
+        Array(library.items.filter { $0.kind == "Video" }.prefix(8))
+    }
+
+    private var recentWallpapers: [Wallpaper] {
+        Array(library.items.prefix(8))
+    }
+
+    private var favoriteWallpapers: [Wallpaper] {
+        Array(library.items.filter(\.isFavorite).prefix(8))
+    }
+
+    private var discoverFeaturedContent: some View {
+        Group {
+            if let featuredWallpaper {
+                featuredHero(featuredWallpaper)
+            } else {
+                welcomeHero
+            }
+        }
+    }
+
+    private var discoverLocalHighlights: some View {
+        VStack(alignment: .leading, spacing: 30) {
+            if !videoWallpapers.isEmpty {
+                wallpaperSection(
+                    "Live wallpapers in your library",
+                    subtitle: "Videos saved in your local library",
+                    items: videoWallpapers
+                )
+            }
+            if !library.items.isEmpty {
+                wallpaperSection(
+                    "Recently added",
+                    subtitle: "From your Studio library",
+                    items: recentWallpapers
+                )
+                wallpaperSection(
+                    "Your favourites",
+                    subtitle: "A little closer to home",
+                    items: favoriteWallpapers
+                )
+            }
+        }
+    }
+
+    private var discoverCommunityCallout: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 7) {
+                Text("Beyond your library").font(.title2.weight(.semibold))
+                Text("Browse community wallpapers with their original source and creator details.")
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Explore Community") { section = .community }
+                .buttonStyle(.bordered)
+        }
+        .padding(.top, 4)
+    }
+
+    private var discoverCatalogue: some View {
+        LiveWallpaperCatalogueSection(
+            library: library,
+            engine: engine,
+            selectedCategory: category
+        )
+    }
+
     private var discoverScreen: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
-                if let featured = library.items.first(where: { $0.id == library.activeID && $0.kind == "Video" }) ?? library.items.first(where: { $0.kind == "Video" }) {
-                    featuredHero(featured)
-                } else {
-                    welcomeHero
-                }
-                if !library.items.filter({ $0.kind == "Video" }).isEmpty {
-                    wallpaperSection("Live wallpapers in your library", subtitle: "Videos saved in your local library", items: Array(library.items.filter { $0.kind == "Video" }.prefix(8)))
-                }
-                if !library.items.isEmpty {
-                    wallpaperSection("Recently added", subtitle: "From your Studio library", items: Array(library.items.prefix(8)))
-                    wallpaperSection("Your favourites", subtitle: "A little closer to home", items: Array(library.items.filter(\.isFavorite).prefix(8)))
-                }
+                discoverFeaturedContent
+                discoverLocalHighlights
                 categoryBrowser
-                LiveWallpaperCatalogueSection(library: library, engine: engine, selectedCategory: category)
-                HStack {
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text("Beyond your library").font(.title2.weight(.semibold))
-                        Text("Browse community wallpapers with their original source and creator details.").foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Explore Community") { section = .community }.buttonStyle(.bordered)
-                }
-                .padding(.top, 4)
+                discoverCatalogue
+                discoverCommunityCallout
             }
             .padding(32)
             .frame(maxWidth: 1500, alignment: .leading)
