@@ -83,7 +83,17 @@ struct StudioSettingsView: View {
                 }
             }
             Section("Assignments") {
-                Picker("Wallpaper mode", selection: Binding(get: { library.displayMode }, set: engine.setAssignmentMode)) {
+                Picker(
+                    "Wallpaper mode",
+                    selection: Binding(
+                        get: { library.displayMode },
+                        set: { newMode in
+                            // Use an explicit MainActor call instead of a method
+                            // reference; this avoids the Swift 6.3.3 IRGen crash.
+                            engine.setAssignmentMode(newMode)
+                        }
+                    )
+                ) {
                     Text("Same on all displays").tag(DisplayAssignmentMode.sameOnAll)
                     Text("Different per display").tag(DisplayAssignmentMode.independent)
                 }
