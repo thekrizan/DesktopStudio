@@ -6,6 +6,100 @@ import QuartzCore
 @testable import Studio
 
 final class StudioTests: XCTestCase {
+    @MainActor
+    func testNowPlayingSamplerRoutesOnlyMediaProviderCommands() async throws {
+        let track = DesktopMediaTrack(title: "Fixture Track", artist: "Fixture Artist", album: "Fixture Album",
+                                      duration: 180, position: 35, artworkData: nil)
+        let provider = TestDesktopMediaProvider(state: .playing(track))
+        let sampler = DesktopMediaSampler(provider: provider)
+        let widgetID = UUID()
+        sampler.acquire(widgetID)
+        XCTAssertEqual(sampler.state, .disconnected)
+        sampler.connect()
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(sampler.state, .playing(track))
+
+        sampler.perform(.next)
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(provider.transports, [.next])
+        XCTAssertEqual(sampler.state, .playing(track))
+
+        sampler.release(widgetID)
+        sampler.stop()
+        XCTAssertEqual(sampler.state, .disconnected)
+    }
+
+    @MainActor
+    func testSpotifyScriptingValuesAreSecondsAndTrackURIIsPreserved() {
+        let state = SpotifyMediaProvider.track(state: "playing", title: "Signal", artist: "Artist",
+                                               album: "Record", artworkURL: "https://i.scdn.co/image/cover",
+                                               spotifyURI: "spotify:track:abc123", durationSeconds: "247.5",
+                                               positionSeconds: "32.25")
+        guard case .playing(let track) = state else { return XCTFail("Expected a real playing track") }
+        XCTAssertEqual(track.duration, 247.5, accuracy: 0.001)
+        XCTAssertEqual(track.position, 32.25, accuracy: 0.001)
+        XCTAssertEqual(track.spotifyURI, "spotify:track:abc123")
+        XCTAssertEqual(track.source, .spotify)
+        XCTAssertEqual(track.artworkURL?.host, "i.scdn.co")
+    }
+
+    @MainActor
+    func testSpotifyPausedAndStoppedStatesMapWithoutInventingTrackData() {
+        let paused = SpotifyMediaProvider.track(state: "paused", title: "Quiet", artist: "Artist",
+                                                album: "Album", artworkURL: "", spotifyURI: "spotify:track:q",
+                                                durationSeconds: "180", positionSeconds: "240")
+        guard case .paused(let track) = paused else { return XCTFail("Expected Spotify paused state") }
+        XCTAssertEqual(track.position, 180, "Position must be in seconds and bounded by duration")
+        XCTAssertEqual(SpotifyMediaProvider.track(state: "stopped", title: "", artist: "", album: "",
+                                                    artworkURL: "", spotifyURI: "", durationSeconds: "0",
+                                                    positionSeconds: "0"), .stopped(source: .spotify))
+    }
+
+    @MainActor
+    func testInstalledSpotifyNotRunningIsReportedWithoutLaunchingIt() async throws {
+        let provider = SpotifyMediaProvider()
+        XCTAssertTrue(provider.isInstalled, "The test host is expected to have Spotify installed")
+        try XCTSkipIf(provider.isRunning, "Spotify is already running; do not change its playback state in a unit test")
+        let state = await provider.snapshot()
+        guard case .unavailable(let message) = state else { return XCTFail("Expected unavailable state while Spotify is stopped") }
+        XCTAssertTrue(message.contains("not running"))
+        XCTAssertFalse(provider.isRunning, "Polling must not launch Spotify")
+    }
+
+    @MainActor
+    func testExplicitMediaSelectionRoutesCommandsOnlyToThatProvider() async throws {
+        let appleTrack = DesktopMediaTrack(title: "Apple", artist: "A", album: "A", duration: 120, position: 4, artworkData: nil)
+        let spotifyTrack = DesktopMediaTrack(title: "Spotify", artist: "S", album: "S", duration: 180, position: 7, artworkData: nil, source: .spotify)
+        let apple = TestDesktopMediaProvider(state: .playing(appleTrack), source: .appleMusic)
+        let spotify = TestDesktopMediaProvider(state: .playing(spotifyTrack), source: .spotify)
+        let sampler = DesktopMediaSampler(selection: .spotify, appleMusic: apple, spotify: spotify)
+        sampler.connect()
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(sampler.state, .playing(spotifyTrack))
+        sampler.perform(.next)
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(spotify.transports, [.next])
+        sampler.perform(.seek(54.5))
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(spotify.transports, [.next, .seek(54.5)])
+        XCTAssertTrue(apple.transports.isEmpty)
+    }
+
+    @MainActor
+    func testAutomaticMediaSelectionPrefersSpotifyWhenBothArePlaying() async throws {
+        let apple = TestDesktopMediaProvider(state: .playing(DesktopMediaTrack(title: "Apple", artist: "A", album: "A", duration: 120, position: 4, artworkData: nil)), source: .appleMusic)
+        let spotifyTrack = DesktopMediaTrack(title: "Spotify", artist: "S", album: "S", duration: 180, position: 7, artworkData: nil, source: .spotify)
+        let spotify = TestDesktopMediaProvider(state: .playing(spotifyTrack), source: .spotify)
+        let sampler = DesktopMediaSampler(selection: .automatic, appleMusic: apple, spotify: spotify)
+        sampler.connect()
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(sampler.state, .playing(spotifyTrack))
+        sampler.perform(.playPause)
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(spotify.transports, [.playPause])
+        XCTAssertTrue(apple.transports.isEmpty)
+    }
+
     func testPlaybackStateReducerReportsActualTransportSeparatelyFromReadiness() {
         XCTAssertEqual(WallpaperPlaybackStateReducer.resolve(isReady: false, hasPresentedFrame: false, timeControl: .playing), .preparing)
         XCTAssertEqual(WallpaperPlaybackStateReducer.resolve(isReady: true, hasPresentedFrame: false, timeControl: .playing), .preparing)
@@ -312,7 +406,7 @@ final class StudioTests: XCTestCase {
         XCTAssertEqual(scene.preferredWallpaperContentID, package.wallpaperContentID)
         XCTAssertEqual(scene.performanceProfile, "efficient")
         XCTAssertEqual(manager.systemMetrics.performanceProfile, .efficient)
-        XCTAssertEqual(scene.widgets.map(\.kind), [.clockDate, .nowPlaying])
+        XCTAssertEqual(scene.widgets.map(\.kind), [.clockDate, .photoFrame, .audioVisualiser, .nowPlaying])
         XCTAssertEqual(scene.widgets.first { $0.kind == .clockDate }?.displayID, displayID)
         XCTAssertEqual(scene.widgets.first { $0.kind == .nowPlaying }?.displayID, externalDisplayID)
         XCTAssertTrue(manager.sceneNotice?.contains("current wallpaper is unchanged") == true)
@@ -1192,5 +1286,20 @@ final class StudioTests: XCTestCase {
         XCTAssertNotNil(library.loadError)
         XCTAssertEqual(try Data(contentsOf: index), original)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: base.path).filter { $0.contains("pre-migration") }.count, 0)
+    }
+}
+
+@MainActor
+private final class TestDesktopMediaProvider: DesktopMediaProvider {
+    let source: DesktopMediaSource
+    let displayName = "Test provider"
+    var state: DesktopMediaProviderState
+    private(set) var transports: [DesktopMediaTransport] = []
+
+    init(state: DesktopMediaProviderState, source: DesktopMediaSource = .appleMusic) { self.state = state; self.source = source }
+    func snapshot() async -> DesktopMediaProviderState { state }
+    func send(_ transport: DesktopMediaTransport) async -> DesktopMediaProviderState {
+        transports.append(transport)
+        return state
     }
 }

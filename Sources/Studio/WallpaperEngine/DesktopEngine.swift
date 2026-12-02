@@ -659,6 +659,10 @@ final class DesktopEngine: ObservableObject {
                 states[display.id] = .preparing
             }
         }
+        // AVPlayer can report several readiness/transport notifications while
+        // settling on a looping item. Avoid invalidating the entire SwiftUI shell
+        // when the user-visible state has not actually changed.
+        guard states != displayPlaybackStates else { return }
         displayPlaybackStates = states
     }
 

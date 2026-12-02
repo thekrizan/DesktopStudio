@@ -326,6 +326,8 @@ struct DesktopScenePackage: Codable, Equatable, Identifiable, Sendable {
              performanceProfile: "efficient", themeTokens: ["background": "#101C21", "accent": "#55B7B2", "text": "#E3F1EF"],
              widgets: [
                 .init(kind: .clockDate, x: 0.05, y: 0.06, width: 0.25, height: 0.20),
+                .init(kind: .photoFrame, x: 0.69, y: 0.06, width: 0.27, height: 0.40),
+                .init(kind: .audioVisualiser, x: 0.69, y: 0.50, width: 0.27, height: 0.16),
                 .init(kind: .nowPlaying, displayRole: .externalDisplays, x: 0.69, y: 0.72, width: 0.27, height: 0.22)
              ]),
         Self(schemaVersion: 1, id: "neo-tokyo", name: "Neo Tokyo",
@@ -347,7 +349,8 @@ struct DesktopScenePackage: Codable, Equatable, Identifiable, Sendable {
                 .init(kind: .clockDate, x: 0.05, y: 0.06, width: 0.25, height: 0.20),
                 .init(kind: .calendarAgenda, x: 0.05, y: 0.30, width: 0.27, height: 0.25),
                 .init(kind: .weather, x: 0.72, y: 0.06, width: 0.23, height: 0.27),
-                .init(kind: .focusTimer, x: 0.72, y: 0.38, width: 0.23, height: 0.22, configuration: ["durationMinutes": "25"])
+                .init(kind: .focusTimer, x: 0.72, y: 0.38, width: 0.23, height: 0.22, configuration: ["durationMinutes": "25"]),
+                .init(kind: .sunMoon, x: 0.72, y: 0.66, width: 0.23, height: 0.22)
              ]),
         Self(schemaVersion: 1, id: "command-centre", name: "Command Centre",
              summary: "Developer-focused system status, tasks, notes, and focus controls.",
@@ -626,8 +629,7 @@ struct DesktopWidgetDocumentStore {
     let fileURL: URL
 
     static var applicationSupportURL: URL {
-        let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
+        let root = StudioStorageRoots.applicationSupport
         return root.appendingPathComponent("Studio/DesktopWidgets/scenes.json")
     }
 

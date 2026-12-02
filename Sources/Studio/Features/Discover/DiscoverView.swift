@@ -69,6 +69,12 @@ struct DiscoverView: View {
     @State private var isImportingScenePackage = false
     @State private var isExportingScenePackage = false
     @State private var scenePackageToExport: DesktopScenePackageFile?
+    @State private var widgetQuery = ""
+    @State private var widgetCategory = "Featured"
+    @State private var widgetSize: StudioWidgetSize = .medium
+    @State private var widgetPalette: StudioWidgetPalette = .followScene
+    @State private var widgetMaterial: StudioWidgetMaterial = .frosted
+    @State private var selectedGalleryKind: DesktopWidgetKind = .clockDate
 
     private var studioAccent: Color {
         accent == "Copper" ? Color(red: 0.71, green: 0.54, blue: 0.40) : Color(red: 0.63, green: 0.67, blue: 0.55)
@@ -76,6 +82,25 @@ struct DiscoverView: View {
 
     private var studioCategories: [String] {
         availableStudioCategories(library: library)
+    }
+
+    private var galleryKinds: [DesktopWidgetKind] {
+        DesktopWidgetManager.supportedKinds.filter { kind in
+            let categoryMatches: Bool
+            switch widgetCategory {
+            case "Featured": categoryMatches = [.clockDate, .weather, .calendarAgenda, .nowPlaying, .cpuMonitor].contains(kind)
+            case "Time & Date": categoryMatches = [.clockDate, .worldClock, .countdown, .focusTimer].contains(kind)
+            case "Productivity": categoryMatches = [.focusTimer, .countdown, .notes, .tasks, .appLauncher].contains(kind)
+            case "Calendar": categoryMatches = kind == .calendarAgenda
+            case "Weather & Astronomy": categoryMatches = [.weather, .sunMoon].contains(kind)
+            case "System": categoryMatches = [.cpuMonitor, .memoryMonitor, .networkMonitor, .storageMonitor, .batteryPower].contains(kind)
+            case "Music & Media": categoryMatches = [.nowPlaying, .audioVisualiser].contains(kind)
+            case "Photos & Inspiration": categoryMatches = [.photoFrame, .dailyInspiration].contains(kind)
+            case "Developer Tools": categoryMatches = kind == .developerStatus
+            default: categoryMatches = true
+            }
+            return categoryMatches && (widgetQuery.isEmpty || kind.title.localizedCaseInsensitiveContains(widgetQuery) || kind.galleryDescription.localizedCaseInsensitiveContains(widgetQuery))
+        }.sorted { $0.title < $1.title }
     }
 
     private var localItems: [Wallpaper] {
@@ -320,6 +345,11 @@ struct DiscoverView: View {
                     .controlSize(.large)
                     .disabled(library.isImporting)
                 }
+                if let loadError = library.loadError {
+                    ContentUnavailableView("Library couldn’t be loaded", systemImage: "exclamationmark.triangle",
+                                           description: Text(loadError))
+                        .frame(maxWidth: .infinity, minHeight: 180)
+                }
                 categoryBrowser
                 HStack(spacing: 8) {
                     ForEach(["All", "Video", "Still"], id: \.self) { value in
@@ -523,22 +553,62 @@ struct DiscoverView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Desktop surfaces").font(.title3.weight(.semibold))
-                    Text("\(DesktopWidgetManager.supportedKinds.count) implemented surfaces · shared samplers · layouts stored per display.").font(.callout).foregroundStyle(.secondary)
+                    Text("Widget Gallery").font(.title3.weight(.semibold))
+                    Text("Explore all 20 first-party widgets, choose a size and appearance, then add to a display.").font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button(desktopWidgets.isEditing ? "Done Editing" : "Edit Desktop") {
                     desktopWidgets.isEditing.toggle()
                 }.buttonStyle(.bordered).disabled(desktopWidgets.persistenceError != nil)
-                Menu("Add widget") {
-                    ForEach(DesktopWidgetManager.supportedKinds.sorted { $0.title < $1.title }) { kind in
-                        Menu(kind.title) {
-                            ForEach(engine.topology.displays) { display in
-                                Button(display.name) { desktopWidgets.add(kind, on: display.id) }
-                            }
-                        }.disabled(engine.topology.displays.isEmpty)
+            }
+
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search widgets", text: $widgetQuery).textFieldStyle(.plain)
+                Picker("Category", selection: $widgetCategory) {
+                    ForEach(["Featured", "Time & Date", "Productivity", "Calendar", "Weather & Astronomy", "System", "Music & Media", "Photos & Inspiration", "Developer Tools"], id: \.self) { Text($0) }
+                }.labelsHidden().frame(width: 190)
+            }.padding(10).background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
+
+            let matches = galleryKinds
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 205), spacing: 12)], spacing: 12) {
+                ForEach(matches) { kind in
+                    galleryKindCard(kind)
+                }
+            }
+            if matches.isEmpty { ContentUnavailableView.search(text: widgetQuery) }
+            HStack(spacing: 12) {
+                Picker("Size", selection: $widgetSize) {
+                    ForEach(selectedGalleryKind.sizePresets) { Text($0.rawValue).tag($0) }
+                }.frame(width: 140)
+                Picker("Palette", selection: $widgetPalette) {
+                    ForEach(StudioWidgetPalette.allCases) { Text($0.rawValue).tag($0) }
+                }.frame(width: 170)
+                Picker("Material", selection: $widgetMaterial) {
+                    ForEach(StudioWidgetMaterial.allCases) { Text($0.rawValue).tag($0) }
+                }.frame(width: 160)
+                Spacer()
+                Menu("Add to Display") {
+                    ForEach(engine.topology.displays) { display in
+                        Button(display.name) {
+                            guard let id = desktopWidgets.add(selectedGalleryKind, size: widgetSize, on: display.id) else { return }
+                            desktopWidgets.updateConfiguration(["studio.palette": widgetPalette.rawValue, "studio.material": widgetMaterial.rawValue], for: id)
+                            openDesktopWidgetWindow(id)
+                        }
                     }
-                }.buttonStyle(.borderedProminent).disabled(engine.topology.displays.isEmpty || desktopWidgets.persistenceError != nil)
+                }.buttonStyle(.borderedProminent).disabled(engine.topology.displays.isEmpty || desktopWidgets.persistenceError != nil || !selectedGalleryKind.sizePresets.contains(widgetSize))
+            }
+            HStack(spacing: 18) {
+                DesktopWidgetGalleryPreview(kind: selectedGalleryKind, size: widgetSize, palette: widgetPalette,
+                                            material: widgetMaterial, manager: desktopWidgets, library: library,
+                                            topology: engine.topology, engine: engine,
+                                            displayID: engine.topology.displays.first?.id ?? UUID().uuidString)
+                VStack(alignment: .leading, spacing: 7) {
+                    Label("Live renderer preview", systemImage: "play.rectangle").font(.subheadline.weight(.semibold))
+                    Text(selectedGalleryKind.galleryDescription).font(.callout).foregroundStyle(.secondary)
+                    Text("Uses the widget’s real SwiftUI renderer. Data stays genuine: service-backed widgets show loading or unavailable states until a source is configured. No sample appointments or system readings are invented.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }.frame(maxWidth: 320, alignment: .leading)
             }
 
             if !desktopWidgets.document.scenes.isEmpty {
@@ -642,7 +712,7 @@ struct DiscoverView: View {
                         HStack(spacing: 12) {
                             Image(systemName: "widget.small").foregroundStyle(.secondary).frame(width: 26)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(widget.kind.title).font(.headline)
+                                Button(widget.kind.title) { desktopWidgets.selectWidget(widget.id) }.buttonStyle(.plain).font(.headline)
                                 Text(engine.topology.displays.first(where: { $0.id == widget.displayID })?.name ?? "Display disconnected")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
@@ -660,14 +730,20 @@ struct DiscoverView: View {
                         }
                         .padding(12).background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
                     }
+                    if let selected = scene.widgets.first(where: { $0.id == desktopWidgets.selectedWidgetID }) {
+                        widgetInspector(selected)
+                    }
                 }
             } else {
                 ContentUnavailableView("No desktop widgets yet", systemImage: "rectangle.on.rectangle.angled",
                                        description: Text("Add a clock, calendar, countdown, focus timer, or note to a connected display."))
             }
 
-            Text("Studio provides 20 first-party desktop widgets, including an opt-in microphone-level visualiser. Weather uses manually entered coordinates only after terms are accepted; Developer Status reads branch and tracked-change data from a repository you select. Sun & Moon uses coordinates you enter and no location permission. Tasks, notes and Daily Inspiration are local. The Calendar shows a month grid without personal agenda events; system monitors show Mac-wide samples. Desktop layering, Finder interaction and multi-Space behavior still need manual validation.")
+            Text("Studio provides 20 first-party desktop widgets, including an opt-in microphone-level visualiser. Weather uses manually entered coordinates only after terms are accepted; Developer Status reads branch and tracked-change data from a repository you select. Sun & Moon uses coordinates you enter and no location permission. Tasks, notes and Daily Inspiration are local. Calendar events appear only after full Calendar access is granted; Now Playing supports Apple Music and Spotify. Desktop layering, Finder interaction and multi-Space behavior still need manual validation.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .onChange(of: selectedGalleryKind) { _, kind in
+            if !kind.sizePresets.contains(widgetSize) { widgetSize = kind.sizePresets.first ?? .small }
         }
         .alert("Name this Scene", isPresented: $isNamingScene) {
             TextField("Scene name", text: $sceneNameDraft)
@@ -682,6 +758,103 @@ struct DiscoverView: View {
         } message: {
             Text(saveCurrentSceneAsCopy ? "Save the current wallpaper, widget layout, theme and performance profile as a new Scene." : "Create an empty Scene for this desktop layout.")
         }
+    }
+
+    private func galleryKindCard(_ kind: DesktopWidgetKind) -> some View {
+        let isSelected = selectedGalleryKind == kind
+        let sizes = kind.sizePresets.map(\.rawValue).joined(separator: " · ")
+        return Button { selectedGalleryKind = kind } label: {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: kind.gallerySymbol).font(.title2).foregroundStyle(studioAccent).frame(width: 34)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text(kind.title).font(.headline)
+                        Spacer()
+                        if isSelected { Image(systemName: "checkmark.circle.fill").foregroundStyle(studioAccent) }
+                    }
+                    Text(kind.galleryDescription).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading).lineLimit(2)
+                    Text(sizes).font(.caption2.weight(.medium)).foregroundStyle(.tertiary).lineLimit(1)
+                }
+            }
+            .padding(13).frame(maxWidth: .infinity, minHeight: 86, alignment: .leading)
+            .background {
+                RoundedRectangle(cornerRadius: 13).fill(isSelected ? studioAccent.opacity(0.13) : Color(nsColor: .quaternaryLabelColor).opacity(0.24))
+            }
+            .overlay(RoundedRectangle(cornerRadius: 13).stroke(isSelected ? studioAccent.opacity(0.6) : .clear, lineWidth: 1))
+        }.buttonStyle(.plain)
+    }
+
+    private func widgetInspector(_ widget: DesktopWidgetInstance) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("Widget Inspector", systemImage: "slider.horizontal.3").font(.headline)
+                Spacer()
+                Text(widget.kind.title).font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 12) {
+                Picker("Palette", selection: configBinding(widget, key: "studio.palette", fallback: "Follow Scene")) {
+                    ForEach(StudioWidgetPalette.allCases) { Text($0.rawValue).tag($0.rawValue) }
+                }
+                Picker("Material", selection: configBinding(widget, key: "studio.material", fallback: "Frosted")) {
+                    ForEach(StudioWidgetMaterial.allCases) { Text($0.rawValue).tag($0.rawValue) }
+                }
+                Picker("Shape", selection: configBinding(widget, key: "studio.shape", fallback: "Rounded Rectangle")) {
+                    ForEach(StudioWidgetShape.allCases) { Text($0.rawValue).tag($0.rawValue) }
+                }
+                Picker("Typeface", selection: configBinding(widget, key: "studio.typeface", fallback: "SF Pro")) {
+                    ForEach(StudioWidgetTypeface.allCases) { Text($0.rawValue).tag($0.rawValue) }
+                }
+            }
+            HStack(spacing: 10) {
+                Text("Surface opacity").font(.caption).foregroundStyle(.secondary)
+                Slider(value: Binding(get: { Double(widget.configuration["studio.opacity"] ?? "0.82") ?? 0.82 }, set: { value in setConfiguration(widget, key: "studio.opacity", value: String(format: "%.2f", value)) }), in: 0.25...1)
+                TextField("Accent hex", text: configBinding(widget, key: "studio.customAccent", fallback: ""))
+                    .textFieldStyle(.roundedBorder).frame(width: 125).help("Optional custom accent, for example #A9C4BC")
+                if widget.kind == .clockDate {
+                    Picker("Clock", selection: configBinding(widget, key: "clock.face", fallback: "Minimal Digital")) {
+                        ForEach(["Minimal Digital", "Editorial Digital", "Analogue", "Atmospheric"], id: \.self) { Text($0).tag($0) }
+                    }.frame(width: 190)
+                    Toggle("24-hour", isOn: boolConfigBinding(widget, key: "clock.24Hour"))
+                    Toggle("Seconds", isOn: boolConfigBinding(widget, key: "clock.seconds"))
+                }
+            }
+            if widget.kind == .nowPlaying {
+                HStack(spacing: 14) {
+                    Picker("Source", selection: configBinding(widget, key: "media.source", fallback: "Automatic")) {
+                        ForEach(DesktopMediaSource.allCases) { Text($0.rawValue).tag($0.rawValue) }
+                    }.frame(width: 200)
+                    Picker("Artwork", selection: configBinding(widget, key: "media.artworkTreatment", fallback: "Full Bleed")) {
+                        Text("Full Bleed").tag("Full Bleed")
+                        Text("Inset").tag("Inset")
+                        Text("Minimal").tag("Minimal")
+                    }.frame(width: 180)
+                    Text("Automatic mode prefers Spotify when both apps report active playback.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            HStack(spacing: 10) {
+                Text("Base font size").font(.caption).foregroundStyle(.secondary)
+                Slider(value: Binding(get: { Double(widget.configuration["studio.fontSize"] ?? "13") ?? 13 }, set: { value in setConfiguration(widget, key: "studio.fontSize", value: String(format: "%.0f", value)) }), in: 10...24)
+                Text("\(Int(Double(widget.configuration["studio.fontSize"] ?? "13") ?? 13)) pt").font(.caption.monospacedDigit()).frame(width: 45)
+            }
+            Text("Appearance updates live on the desktop. Settings are stored with this widget in the active Scene.")
+                .font(.caption2).foregroundStyle(.tertiary)
+        }
+        .padding(14).background(.quaternary.opacity(0.32), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func configBinding(_ widget: DesktopWidgetInstance, key: String, fallback: String) -> Binding<String> {
+        Binding(get: { widget.configuration[key] ?? fallback }, set: { setConfiguration(widget, key: key, value: $0) })
+    }
+
+    private func boolConfigBinding(_ widget: DesktopWidgetInstance, key: String) -> Binding<Bool> {
+        Binding(get: { widget.configuration[key] == "true" }, set: { setConfiguration(widget, key: key, value: $0 ? "true" : "false") })
+    }
+
+    private func setConfiguration(_ widget: DesktopWidgetInstance, key: String, value: String) {
+        var config = widget.configuration
+        config[key] = value
+        desktopWidgets.updateConfiguration(config, for: widget.id)
     }
 
     private func installScene(_ package: DesktopScenePackage) {
@@ -893,8 +1066,12 @@ struct DiscoverView: View {
 
 @MainActor
 private func availableStudioCategories(library: Library) -> [String] {
-    let catalogueCategories = LiveWallpaperCatalogueDocument.load()?.items.map(\.category) ?? []
+    let catalogueCategories = StudioWallpaperCategoryCache.values
     return Set((catalogueCategories + library.items.map(\.category)).filter { $0 != "All" }).sorted()
+}
+
+private enum StudioWallpaperCategoryCache {
+    static let values = LiveWallpaperCatalogueDocument.load()?.items.map(\.category) ?? []
 }
 
 private func categorySymbol(_ value: String) -> String {

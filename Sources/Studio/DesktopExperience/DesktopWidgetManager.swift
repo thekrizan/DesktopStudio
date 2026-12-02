@@ -159,8 +159,7 @@ struct DesktopRepositoryBookmarkStore {
     let root: URL
 
     static var applicationSupportRoot: URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
+        let support = StudioStorageRoots.applicationSupport
         return support.appendingPathComponent("Studio/DesktopWidgets/Repositories", isDirectory: true)
     }
 
@@ -299,6 +298,8 @@ final class DesktopWidgetManager: ObservableObject {
     let systemMetrics = DesktopSystemMetricsSampler()
     let developerStatus = DesktopDeveloperStatusSampler()
     let weather = DesktopWeatherSampler()
+    private var mediaSamplers: [UUID: DesktopMediaSampler] = [:]
+    let calendarEvents = DesktopCalendarSampler()
     let audioVisualizer = DesktopAudioVisualizerSampler()
 
     private let store: DesktopWidgetDocumentStore
@@ -365,17 +366,34 @@ final class DesktopWidgetManager: ObservableObject {
         }
     }
 
-    func add(_ kind: DesktopWidgetKind, on displayID: String) {
-        guard Self.supportedKinds.contains(kind), !displayID.isEmpty else { return }
+    @discardableResult
+    func add(_ kind: DesktopWidgetKind, on displayID: String) -> UUID? {
+        add(kind, size: .small, on: displayID)
+    }
+
+    @discardableResult
+    func add(_ kind: DesktopWidgetKind, size: StudioWidgetSize, on displayID: String) -> UUID? {
+        guard Self.supportedKinds.contains(kind), !displayID.isEmpty else { return nil }
         var candidate = document
         var scene = candidate.scenes.first(where: { $0.id == candidate.activeSceneID })
             ?? DesktopScene(id: UUID(), name: "My Desktop", wallpaperAssignments: [:], widgets: [])
         let occupied = scene.widgets.filter { $0.displayID == displayID }.map {
             CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height)
         }
-        guard let placement = DesktopWidgetLayoutMath.firstAvailablePlacement(occupied: occupied) else {
+        let dimensions: (Double, Double) = switch size {
+        case .mini: (0.14, 0.11)
+        case .small: (0.22, 0.17)
+        case .medium: (0.25, 0.19)
+        case .large: (0.30, 0.26)
+        case .tall: (0.20, 0.30)
+        case .wide: (0.39, 0.15)
+        case .largeWide: (0.48, 0.22)
+        case .ultraWide: (0.62, 0.15)
+        }
+        guard kind.sizePresets.contains(size),
+              let placement = DesktopWidgetLayoutMath.firstAvailablePlacement(occupied: occupied, width: dimensions.0, height: dimensions.1) else {
             sceneNotice = "There isn’t enough free space for another widget on this display. Move or remove a widget, then try again."
-            return
+            return nil
         }
         var configuration: [String: String] = kind == .focusTimer ? ["durationMinutes": "25"] : [:]
         if kind == .countdown { configuration["targetEpoch"] = String(Date.now.addingTimeInterval(7 * 86_400).timeIntervalSince1970) }
@@ -395,6 +413,7 @@ final class DesktopWidgetManager: ObservableObject {
         candidate.activeSceneID = scene.id
         commit(candidate)
         if persistenceError == nil { sceneNotice = nil }
+        return persistenceError == nil ? widget.id : nil
     }
 
     func createScene(named rawName: String) {
@@ -606,16 +625,20 @@ final class DesktopWidgetManager: ObservableObject {
     func windowAppeared(_ widget: DesktopWidgetInstance) {
         requestedWindows.remove(widget.id)
         visibleWindows.insert(widget.id)
-        sampling.acquire(widget.id, kind: widget.kind)
+        sampling.acquire(widget.id, kind: widget.kind, showsSeconds: widget.kind == .clockDate && widget.configuration["clock.seconds"] == "true")
         if Self.systemMetricKinds.contains(widget.kind) { systemMetrics.acquire(widget.id) }
         if widget.kind == .developerStatus, let repositoryID = widget.configuration["repositoryID"].flatMap(UUID.init(uuidString:)) {
             developerStatus.acquire(widget.id, repositoryID: repositoryID)
         }
         if widget.kind == .weather { configureWeather(widget) }
+        if widget.kind == .nowPlaying { mediaSampler(for: widget).acquire(widget.id) }
+        if widget.kind == .calendarAgenda { calendarEvents.acquire(widget.id) }
     }
 
     func windowConfigurationChanged(_ widget: DesktopWidgetInstance) {
-        if widget.kind == .developerStatus {
+        if widget.kind == .clockDate {
+            sampling.acquire(widget.id, kind: widget.kind, showsSeconds: widget.configuration["clock.seconds"] == "true")
+        } else if widget.kind == .developerStatus {
             if let repositoryID = widget.configuration["repositoryID"].flatMap(UUID.init(uuidString:)) {
                 developerStatus.acquire(widget.id, repositoryID: repositoryID)
             } else {
@@ -623,7 +646,17 @@ final class DesktopWidgetManager: ObservableObject {
             }
         } else if widget.kind == .weather {
             configureWeather(widget)
+        } else if widget.kind == .nowPlaying {
+            mediaSampler(for: widget).setSelection(DesktopMediaSource(rawValue: widget.configuration["media.source"] ?? "Automatic") ?? .automatic)
         }
+    }
+
+    func mediaSampler(for widget: DesktopWidgetInstance) -> DesktopMediaSampler {
+        if let sampler = mediaSamplers[widget.id] { return sampler }
+        let selection = DesktopMediaSource(rawValue: widget.configuration["media.source"] ?? "Automatic") ?? .automatic
+        let sampler = DesktopMediaSampler(selection: selection)
+        mediaSamplers[widget.id] = sampler
+        return sampler
     }
 
     private func configureWeather(_ widget: DesktopWidgetInstance) {
@@ -641,6 +674,8 @@ final class DesktopWidgetManager: ObservableObject {
         systemMetrics.release(id)
         developerStatus.release(id)
         weather.release(id)
+        mediaSamplers.removeValue(forKey: id)?.stop()
+        calendarEvents.release(id)
         audioVisualizer.stop(for: id)
     }
 
@@ -649,6 +684,9 @@ final class DesktopWidgetManager: ObservableObject {
         systemMetrics.stop()
         developerStatus.stop()
         weather.stop()
+        mediaSamplers.values.forEach { $0.stop() }
+        mediaSamplers.removeAll()
+        calendarEvents.stop()
         audioVisualizer.stopAll()
         visibleWindows.removeAll()
         requestedWindows.removeAll()
@@ -682,25 +720,29 @@ final class DesktopWidgetManager: ObservableObject {
 final class DesktopWidgetSamplingHub: ObservableObject {
     @Published private(set) var second = Date()
     @Published private(set) var minute = Date()
-    private var clients: [UUID: DesktopWidgetKind] = [:]
+    private struct Client {
+        var kind: DesktopWidgetKind
+        var showsSeconds: Bool
+    }
+    private var clients: [UUID: Client] = [:]
     private var task: Task<Void, Never>?
 
-    func acquire(_ id: UUID, kind: DesktopWidgetKind) {
-        clients[id] = kind
-        guard task == nil, clients.values.contains(where: Self.needsTimeUpdates) else { return }
+    func acquire(_ id: UUID, kind: DesktopWidgetKind, showsSeconds: Bool = false) {
+        clients[id] = Client(kind: kind, showsSeconds: showsSeconds)
+        guard task == nil, clients.values.contains(where: { Self.needsTimeUpdates($0.kind) }) else { return }
         task = Task { @MainActor [weak self] in
             var lastMinute = Calendar.current.component(.minute, from: .now)
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(1)) } catch { break }
                 guard let self, !Task.isCancelled else { break }
                 let now = Date.now
-                self.second = now
+                if self.clients.values.contains(where: \.showsSeconds) { self.second = now }
                 let currentMinute = Calendar.current.component(.minute, from: now)
                 if currentMinute != lastMinute {
                     lastMinute = currentMinute
                     self.minute = now
                 }
-                if !self.clients.values.contains(where: Self.needsTimeUpdates) { break }
+                if !self.clients.values.contains(where: { Self.needsTimeUpdates($0.kind) }) { break }
             }
             self?.task = nil
         }
@@ -708,7 +750,7 @@ final class DesktopWidgetSamplingHub: ObservableObject {
 
     func release(_ id: UUID) {
         clients.removeValue(forKey: id)
-        if !clients.values.contains(where: Self.needsTimeUpdates) {
+        if !clients.values.contains(where: { Self.needsTimeUpdates($0.kind) }) {
             task?.cancel()
             task = nil
         }
@@ -742,11 +784,13 @@ struct DesktopWidgetWindowView: View {
                     DesktopWidgetInteractionMath.globalFrame(x: widget.x, y: widget.y, width: widget.width, height: widget.height, in: $0.frame)
                 } ?? CGRect(x: 0, y: 0, width: 300, height: 220)
                 let frame = liveFrame ?? persistedFrame
+                let widgetTheme = DesktopWidgetTheme(tokens: manager.activeScene?.themeTokens ?? [:], configuration: widget.configuration)
                 ZStack {
                     widgetContent(widget)
-                        .environment(\.desktopWidgetTheme, DesktopWidgetTheme(tokens: manager.activeScene?.themeTokens ?? [:]))
+                        .environment(\.desktopWidgetTheme, widgetTheme)
+                        .environment(\.colorScheme, widgetTheme.colorScheme)
+                        .environment(\.font, widgetTheme.defaultFont)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .allowsHitTesting(!manager.isEditing)
                     if manager.isEditing {
                         DesktopWidgetEditOverlay(widget: widget, frame: frame, manager: manager, liveFrame: $liveFrame)
                     }
@@ -768,12 +812,21 @@ struct DesktopWidgetWindowView: View {
 
     @ViewBuilder
     private func widgetContent(_ widget: DesktopWidgetInstance) -> some View {
+        DesktopWidgetRenderer.content(for: widget, manager: manager, library: library, topology: topology)
+    }
+}
+
+@MainActor
+private enum DesktopWidgetRenderer {
+    @ViewBuilder
+    static func content(for widget: DesktopWidgetInstance, manager: DesktopWidgetManager,
+                        library: Library, topology: DisplayTopologyManager) -> some View {
         switch widget.kind {
-        case .clockDate: DesktopClockWidget(sampling: manager.sampling)
+        case .clockDate: DesktopClockWidget(widget: widget, manager: manager, sampling: manager.sampling)
         case .worldClock: DesktopWorldClockWidget(widget: widget, manager: manager, sampling: manager.sampling)
         case .sunMoon: DesktopSunMoonWidget(widget: widget, manager: manager, sampling: manager.sampling)
         case .weather: DesktopWeatherWidget(widget: widget, manager: manager)
-        case .calendarAgenda: DesktopCalendarWidget(sampling: manager.sampling)
+        case .calendarAgenda: DesktopCalendarWidget(widget: widget, manager: manager, sampling: manager.sampling, events: manager.calendarEvents)
         case .countdown: DesktopCountdownWidget(widget: widget, manager: manager, sampling: manager.sampling)
         case .focusTimer: DesktopFocusTimerWidget(widget: widget, manager: manager, sampling: manager.sampling)
         case .notes: DesktopNotesWidget(widget: widget, manager: manager)
@@ -782,11 +835,68 @@ struct DesktopWidgetWindowView: View {
         case .developerStatus: DesktopDeveloperStatusWidget(widget: widget, manager: manager)
         case .photoFrame: DesktopPhotoFrameWidget(widget: widget, manager: manager, library: library)
         case .dailyInspiration: DesktopDailyInspirationWidget(sampling: manager.sampling)
-        case .nowPlaying: DesktopNowPlayingWidget(widget: widget, library: library, topology: topology)
+        case .nowPlaying: DesktopNowPlayingWidget(widget: widget, sampler: manager.mediaSampler(for: widget))
         case .audioVisualiser: DesktopAudioVisualizerWidget(widgetID: widget.id, sampler: manager.audioVisualizer)
         case .cpuMonitor, .memoryMonitor, .networkMonitor, .storageMonitor, .batteryPower:
             DesktopSystemWidget(kind: widget.kind, sampler: manager.systemMetrics)
         }
+    }
+}
+
+struct DesktopWidgetGalleryPreview: View {
+    let kind: DesktopWidgetKind
+    let size: StudioWidgetSize
+    let palette: StudioWidgetPalette
+    let material: StudioWidgetMaterial
+    @ObservedObject var manager: DesktopWidgetManager
+    @ObservedObject var library: Library
+    @ObservedObject var topology: DisplayTopologyManager
+    @ObservedObject var engine: DesktopEngine
+    let displayID: String
+    @State private var previewID = UUID()
+
+    private var dimensions: CGSize {
+        switch size {
+        case .mini: CGSize(width: 142, height: 112)
+        case .small: CGSize(width: 220, height: 170)
+        case .medium: CGSize(width: 280, height: 205)
+        case .large: CGSize(width: 330, height: 270)
+        case .tall: CGSize(width: 210, height: 320)
+        case .wide: CGSize(width: 380, height: 155)
+        case .largeWide: CGSize(width: 470, height: 225)
+        case .ultraWide: CGSize(width: 560, height: 155)
+        }
+    }
+
+    private var previewWidget: DesktopWidgetInstance {
+        var configuration: [String: String] = ["studio.palette": palette.rawValue, "studio.material": material.rawValue]
+        if kind == .clockDate { configuration["clock.face"] = "Atmospheric" }
+        if kind == .sunMoon { configuration["timeZone"] = TimeZone.current.identifier }
+        return DesktopWidgetInstance(id: previewID, kind: kind, displayID: displayID,
+                                     x: 0.02, y: 0.02,
+                                     width: min(1, Double(dimensions.width / max(1, NSScreen.main?.frame.width ?? 1440))),
+                                     height: min(1, Double(dimensions.height / max(1, NSScreen.main?.frame.height ?? 900))),
+                                     isLocked: true, groupID: nil, configuration: configuration)
+    }
+
+    var body: some View {
+        let theme = DesktopWidgetTheme(tokens: manager.activeScene?.themeTokens ?? [:], configuration: previewWidget.configuration)
+        Group {
+            if kind == .audioVisualiser {
+                ContentUnavailableView("Permission-gated preview", systemImage: "waveform", description: Text("The microphone starts only from a desktop widget after you opt in."))
+                    .padding(18).desktopWidgetSurface()
+            } else {
+                DesktopWidgetRenderer.content(for: previewWidget, manager: manager, library: library, topology: topology)
+                    .environment(\.desktopWidgetTheme, theme)
+                    .environment(\.colorScheme, theme.colorScheme)
+                    .environment(\.font, theme.defaultFont)
+                    .environmentObject(engine)
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(width: dimensions.width, height: dimensions.height)
+        .clipped()
+        .accessibilityLabel("Live \(kind.title) widget preview, \(size.rawValue) size")
     }
 }
 
@@ -804,7 +914,9 @@ private struct DesktopWidgetEditOverlay: View {
         GeometryReader { proxy in
             ZStack(alignment: .top) {
                 RoundedRectangle(cornerRadius: 14)
-                    .stroke(isSelected ? Color.accentColor : .white.opacity(0.48), style: StrokeStyle(lineWidth: isSelected ? 2 : 1.2, dash: isSelected ? [] : [5, 4]))
+                    .stroke(isSelected ? Color.accentColor : .primary.opacity(0.48), style: StrokeStyle(lineWidth: isSelected ? 2 : 1.2, dash: isSelected ? [] : [5, 4]))
+                    .contentShape(RoundedRectangle(cornerRadius: 14))
+                    .onTapGesture { manager.selectWidget(widget.id) }
                 VStack(spacing: 0) {
                     HStack(spacing: 8) {
                         Image(systemName: "hand.draw.fill")
@@ -838,8 +950,6 @@ private struct DesktopWidgetEditOverlay: View {
                     }
                 }
             }
-            .contentShape(Rectangle())
-            .onTapGesture { manager.selectWidget(widget.id) }
         }
     }
 
@@ -898,99 +1008,377 @@ private struct DesktopWidgetEditOverlay: View {
 
 private struct DesktopNowPlayingWidget: View {
     let widget: DesktopWidgetInstance
-    @ObservedObject var library: Library
-    @ObservedObject var topology: DisplayTopologyManager
-    @EnvironmentObject private var engine: DesktopEngine
+    @ObservedObject var sampler: DesktopMediaSampler
+    @State private var artworkIdentity: String?
+    @State private var artworkImage: NSImage?
+    @State private var scrubPosition: Double = 0
+    @State private var isScrubbing = false
 
-    private var display: StudioDisplay? { topology.displays.first { $0.id == widget.displayID } }
-    private var isPlaying: Bool { display.map { engine.wantsPlayback(on: $0) } ?? false }
-    private var current: Wallpaper? {
-        guard let display else { return nil }
-        let assignedID = library.assignment(for: display, connectedDisplays: topology.displays)?.wallpaperID
-        return library.items.first { $0.id == assignedID }
+    private var selectedProviderName: String {
+        switch sampler.selection {
+        case .automatic: "Automatic"
+        case .appleMusic: "Apple Music"
+        case .spotify: "Spotify"
+        }
     }
+
+    private var connectTitle: String {
+        sampler.selection == .automatic ? "Connect Music Player" : "Connect \(selectedProviderName)"
+    }
+    private var artworkTreatment: String { widget.configuration["media.artworkTreatment"] ?? "Full Bleed" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("STUDIO PLAYBACK").font(.caption2.weight(.semibold)).tracking(1.2)
-                    .foregroundStyle(.white.opacity(0.68))
-                Spacer()
-                Image(systemName: "desktopcomputer").foregroundStyle(.white.opacity(0.65))
-                    .accessibilityHidden(true)
-            }
-            if let current {
-                HStack(spacing: 12) {
-                    wallpaperArt(current)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(current.name).font(.headline).lineLimit(2)
-                        Text(current.kind == "Video" ? engine.displayPlaybackStates[widget.displayID]?.title ?? "Preparing" : "Still wallpaper")
-                            .font(.caption).foregroundStyle(.white.opacity(0.72))
+        GeometryReader { proxy in
+            let track = sampler.state.track
+            let wide = proxy.size.width > proxy.size.height * 1.45
+            let large = proxy.size.height > 255 && !wide
+            let compact = proxy.size.width < 190 || proxy.size.height < 132
+            Group {
+                switch sampler.state {
+                case .disconnected, .connecting, .unavailable, .permissionDenied, .stopped:
+                    unavailableState(compact: compact, wide: wide, large: large)
+                case .playing, .paused:
+                    if let track {
+                        if large { largeComposition(track) }
+                        else if wide { wideComposition(track) }
+                        else if compact { compactComposition(track) }
+                        else { standardComposition(track) }
                     }
                 }
-                HStack(spacing: 18) {
-                    Button {
-                        if let display { engine.next(on: display, offset: -1) }
-                    } label: { Image(systemName: "backward.end.fill") }
-                        .disabled(display == nil || library.items.isEmpty)
-                        .accessibilityLabel("Previous wallpaper on this display")
-                    Button {
-                        if let display { engine.togglePlayback(on: display) }
-                    } label: {
-                        Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    }
-                        .disabled(display == nil || current.kind != "Video")
-                        .accessibilityLabel(isPlaying ? "Pause wallpaper" : "Play wallpaper")
-                    Button {
-                        if let display { engine.next(on: display) }
-                    } label: { Image(systemName: "forward.end.fill") }
-                        .disabled(display == nil || library.items.isEmpty)
-                        .accessibilityLabel("Next wallpaper on this display")
-                }
-                .buttonStyle(.plain).font(.title3).frame(maxWidth: .infinity)
-            } else {
-                ContentUnavailableView("No wallpaper", systemImage: "photo", description: Text("Choose a wallpaper for this display in Studio."))
-                    .foregroundStyle(.white)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(16).foregroundStyle(.white).desktopWidgetSurface()
+        .foregroundStyle(.primary).desktopWidgetSurface()
+        .onChange(of: sampler.state.track?.identity, initial: true) { _, identity in
+            artworkIdentity = identity
+            if let data = sampler.state.track?.artworkData { artworkImage = NSImage(data: data) }
+            else { artworkImage = nil }
+        }
+        .onChange(of: sampler.state.track?.position) { _, position in
+            if !isScrubbing, let position { scrubPosition = position }
+        }
+        .contextMenu {
+            Button(connectTitle) { sampler.connect() }.disabled(sampler.state.isConnected || sampler.state == .connecting)
+            Button("Refresh") { sampler.refresh() }
+        }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Studio wallpaper playback on this display")
+        .accessibilityLabel("\(sampler.state.source?.rawValue ?? selectedProviderName) Now Playing")
     }
 
-    @ViewBuilder
-    private func wallpaperArt(_ item: Wallpaper) -> some View {
-        if let url = library.poster(for: item) ?? (item.kind == "Still" ? library.file(for: item) : nil),
-           let image = NSImage(contentsOf: url) {
-            Image(nsImage: image).resizable().scaledToFill()
-                .frame(width: 64, height: 56).clipShape(RoundedRectangle(cornerRadius: 7))
-                .accessibilityHidden(true)
-        } else {
-            RoundedRectangle(cornerRadius: 7).fill(.white.opacity(0.12))
-                .frame(width: 64, height: 56)
-                .overlay { Image(systemName: item.kind == "Video" ? "play.rectangle" : "photo").foregroundStyle(.white.opacity(0.7)) }
-                .accessibilityHidden(true)
+    @ViewBuilder private func unavailableState(compact: Bool, wide: Bool, large: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("NOW PLAYING", systemImage: "waveform").font(.caption2.weight(.semibold)).tracking(1.1)
+                Spacer()
+                Image(systemName: "music.note").foregroundStyle(.secondary)
+            }
+            switch sampler.state {
+            case .disconnected:
+                if compact {
+                    HStack(spacing: 10) {
+                        Image(systemName: "music.note.list").font(.title2).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("No track connected").font(.caption.weight(.medium))
+                            Text(connectTitle).font(.caption2).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        Button { sampler.connect() } label: { Image(systemName: "link").font(.caption.weight(.semibold)) }
+                        .buttonStyle(.bordered).help(connectTitle)
+                    }
+                } else {
+                    Text("Connect \(selectedProviderName == "Automatic" ? "a music player" : selectedProviderName) to show the current track.").font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(connectTitle) { sampler.connect() }.buttonStyle(.borderedProminent)
+                }
+            case .connecting:
+                ProgressView("Connecting to \(selectedProviderName == "Automatic" ? "music players" : selectedProviderName)…").font(.callout)
+            case .unavailable(let message):
+                Label(message, systemImage: "music.note.list").font(.callout).foregroundStyle(.secondary)
+                Button("Try Again") { sampler.refresh() }.buttonStyle(.bordered)
+            case .permissionDenied:
+                Label("Studio’s Automation access was denied. Allow Studio under System Settings → Privacy & Security → Automation, then reconnect to \(selectedProviderName == "Automatic" ? "your music player" : selectedProviderName).", systemImage: "lock.fill")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Button("Try Again") { sampler.refresh() }.buttonStyle(.bordered)
+            case .stopped:
+                Label("\(sampler.state.source?.rawValue ?? selectedProviderName) has no active track.", systemImage: "pause.circle").font(.callout).foregroundStyle(.secondary)
+                Button("Refresh") { sampler.refresh() }.buttonStyle(.bordered)
+            case .playing, .paused: EmptyView()
+            }
+            Spacer(minLength: 0)
+            Text("\(sampler.state.source?.rawValue ?? selectedProviderName) · Now Playing").font(.caption2).foregroundStyle(.tertiary)
         }
+        .padding(compact ? 12 : (wide || large ? 18 : 16))
+    }
+
+    private func compactComposition(_ track: DesktopMediaTrack) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            artwork(track, size: artworkTreatment == "Minimal" ? 38 : 58)
+            Text(track.title).font(.caption.weight(.semibold)).lineLimit(1)
+            Text(track.artist).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            sourceIndicator(track)
+            transportControls(isPlaying: isPlaying)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(12)
+    }
+
+    private func standardComposition(_ track: DesktopMediaTrack) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .center, spacing: 12) {
+                artwork(track, size: artworkTreatment == "Minimal" ? 54 : 94)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(track.title).font(.headline).lineLimit(2).minimumScaleFactor(0.8)
+                    Text(track.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    if !track.album.isEmpty { Text(track.album).font(.caption).foregroundStyle(.tertiary).lineLimit(1) }
+                    sourceIndicator(track)
+                }
+            }
+            progress(track)
+            transportControls(isPlaying: isPlaying)
+        }.padding(16)
+    }
+
+    private func wideComposition(_ track: DesktopMediaTrack) -> some View {
+        HStack(spacing: 16) {
+            artwork(track, size: artworkTreatment == "Minimal" ? 60 : 110)
+            VStack(alignment: .leading, spacing: 7) {
+                Text("NOW PLAYING · \(track.source.rawValue.uppercased())").font(.system(size: 9, weight: .semibold, design: .monospaced)).tracking(0.8).foregroundStyle(.secondary)
+                Text(track.title).font(.title3.weight(.medium)).lineLimit(1)
+                Text(track.artist + (track.album.isEmpty ? "" : " · " + track.album)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                progress(track)
+            }
+            Spacer(minLength: 0)
+            transportControls(isPlaying: isPlaying)
+        }.padding(16)
+    }
+
+    private func largeComposition(_ track: DesktopMediaTrack) -> some View {
+        Group {
+            switch widget.configuration["media.artworkTreatment"] ?? "Full Bleed" {
+            case "Inset", "Minimal":
+                let artworkSize: CGFloat = artworkTreatment == "Minimal" ? 88 : 142
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 14) {
+                        artwork(track, size: artworkSize)
+                        VStack(alignment: .leading, spacing: 5) {
+                            sourceIndicator(track)
+                            Text(track.title).font(.title2.weight(.semibold)).lineLimit(3)
+                            Text(track.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                            if !track.album.isEmpty { Text(track.album).font(.caption).foregroundStyle(.tertiary).lineLimit(1) }
+                        }
+                    }
+                    progress(track)
+                    transportControls(isPlaying: isPlaying)
+                    Spacer(minLength: 0)
+                }.padding(18)
+            default:
+                ZStack(alignment: .bottomLeading) {
+                    if let artworkImage {
+                        Image(nsImage: artworkImage).resizable().scaledToFill().frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+                            .overlay(LinearGradient(colors: [.clear, .black.opacity(0.16), .black.opacity(0.90)], startPoint: .center, endPoint: .bottom))
+                    } else {
+                        Rectangle().fill(LinearGradient(colors: [Color.primary.opacity(0.08), Color.black.opacity(0.56)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        Spacer()
+                        sourceIndicator(track).foregroundStyle(.white.opacity(0.8))
+                        Text(track.title).font(.system(size: 24, weight: .semibold, design: .rounded)).lineLimit(2).minimumScaleFactor(0.75)
+                        Text(track.artist + (track.album.isEmpty ? "" : " · " + track.album)).font(.subheadline).foregroundStyle(.white.opacity(0.82)).lineLimit(1)
+                        progress(track, foreground: .white, tint: .white)
+                        transportControls(isPlaying: isPlaying, prominent: true)
+                    }.padding(20).foregroundStyle(.white)
+                }.clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+        }.clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private func artwork(_ track: DesktopMediaTrack, size: CGFloat) -> some View {
+        Group {
+            if let artworkImage {
+                Image(nsImage: artworkImage).resizable().scaledToFill()
+            } else {
+                RoundedRectangle(cornerRadius: 12).fill(.primary.opacity(0.08))
+                    .overlay(Image(systemName: "music.note").font(.system(size: size * 0.30, weight: .light)).foregroundStyle(.secondary))
+            }
+        }
+        .frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityLabel(track.album.isEmpty ? "Album artwork unavailable" : "Artwork for \(track.album)")
+    }
+
+    private func progress(_ track: DesktopMediaTrack, foreground: Color = .primary, tint: Color? = nil) -> some View {
+        VStack(spacing: 3) {
+            if track.source == .spotify, track.duration > 0 {
+                Slider(value: Binding(get: { isScrubbing ? scrubPosition : track.position }, set: { scrubPosition = $0 }),
+                       in: 0...track.duration, onEditingChanged: { editing in
+                    isScrubbing = editing
+                    if !editing { sampler.perform(.seek(scrubPosition)) }
+                })
+                .tint(tint ?? Color.accentColor)
+                .accessibilityLabel("Seek Spotify track")
+            } else {
+                ProgressView(value: track.duration > 0 ? track.position : 0, total: max(track.duration, 1))
+                    .tint(tint ?? Color.accentColor)
+            }
+            HStack {
+                Text(timeLabel(track.position)).monospacedDigit()
+                Spacer()
+                Text(timeLabel(max(0, track.duration - track.position))).monospacedDigit()
+            }.font(.caption2).foregroundStyle(foreground.opacity(0.72))
+        }
+        .accessibilityLabel("Playback progress")
+    }
+
+    private func sourceIndicator(_ track: DesktopMediaTrack) -> some View {
+        Label(track.source.rawValue, systemImage: track.source == .spotify ? "waveform" : "music.note")
+            .font(.caption2.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
+    }
+
+    private func transportControls(isPlaying: Bool, prominent: Bool = false) -> some View {
+        HStack(spacing: 20) {
+            Button { sampler.perform(.previous) } label: { Image(systemName: "backward.end.fill") }
+                .accessibilityLabel("Previous track")
+            Button { sampler.perform(.playPause) } label: { Image(systemName: isPlaying ? "pause.fill" : "play.fill") }
+                .font(prominent ? .title2 : .title3).accessibilityLabel(isPlaying ? "Pause music" : "Play music")
+            Button { sampler.perform(.next) } label: { Image(systemName: "forward.end.fill") }
+                .accessibilityLabel("Next track")
+        }.buttonStyle(.plain).foregroundStyle(prominent ? .white : .primary)
+    }
+
+    private func timeLabel(_ value: TimeInterval) -> String {
+        let seconds = max(0, Int(value.rounded(.down)))
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    private var isPlaying: Bool {
+        if case .playing = sampler.state { return true }
+        return false
     }
 }
 
 private struct DesktopClockWidget: View {
+    let widget: DesktopWidgetInstance
+    @ObservedObject var manager: DesktopWidgetManager
     @ObservedObject var sampling: DesktopWidgetSamplingHub
 
+    private var showsSeconds: Bool { widget.configuration["clock.seconds"] == "true" }
+    private var uses24Hour: Bool { widget.configuration["clock.24Hour"] == "true" }
+    private var face: String { widget.configuration["clock.face"] ?? "Minimal Digital" }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(sampling.minute, format: .dateTime.weekday(.wide).month(.abbreviated).day()).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.76))
-            Text(sampling.second, format: .dateTime.hour().minute()).font(.system(size: 48, weight: .light, design: .rounded)).monospacedDigit()
-            Text("Local time").font(.caption).foregroundStyle(.white.opacity(0.65))
+        GeometryReader { proxy in
+            let wide = proxy.size.width > proxy.size.height * 2.7
+            let compact = !wide && (proxy.size.height < 145 || (proxy.size.width < 235 && proxy.size.height < 170))
+            let clockDate = showsSeconds ? sampling.second : sampling.minute
+            let timeFormat: Date.FormatStyle = uses24Hour ? .dateTime.hour(.defaultDigits(amPM: .omitted)).minute() : .dateTime.hour().minute()
+            Group {
+                if face == "Analogue" {
+                    VStack(spacing: 7) {
+                        analogueFace(at: clockDate, diameter: min(proxy.size.width, proxy.size.height - 24))
+                        if proxy.size.height > 180 {
+                            Text(clockDate, format: .dateTime.weekday(.wide).month(.abbreviated).day())
+                                .font(.caption.weight(.medium)).foregroundStyle(.primary.opacity(0.78))
+                        }
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if face == "Atmospheric" {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(clockDate, format: .dateTime.weekday(.wide).month(.wide).day())
+                            .font(.system(size: min(16, proxy.size.width * 0.065), weight: .medium, design: .serif))
+                            .foregroundStyle(.primary.opacity(0.75)).lineLimit(1).minimumScaleFactor(0.75)
+                        Spacer(minLength: 0)
+                        Text(clockDate, format: timeFormat)
+                            .font(.system(size: min(78, proxy.size.width * 0.28, proxy.size.height * 0.46), weight: .ultraLight, design: .serif))
+                            .monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)
+                        HStack(spacing: 6) {
+                            Circle().fill(.primary.opacity(0.55)).frame(width: 4, height: 4)
+                            Text(TimeZone.current.localizedName(for: .standard, locale: .current) ?? TimeZone.current.identifier)
+                                .font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(0.7).lineLimit(1)
+                        }.foregroundStyle(.primary.opacity(0.55))
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                } else if compact {
+                    Text(clockDate, format: timeFormat)
+                            .font(.system(size: min(54, proxy.size.width * 0.27), weight: .light, design: face == "Editorial Digital" ? .serif : .rounded))
+                        .monospacedDigit().frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if wide {
+                    HStack(alignment: .center, spacing: 18) {
+                        Text(clockDate, format: timeFormat)
+                            .font(.system(size: min(62, proxy.size.height * 0.38), weight: .light, design: face == "Editorial Digital" ? .serif : .rounded))
+                            .monospacedDigit().minimumScaleFactor(0.7).lineLimit(1)
+                        Rectangle().fill(.primary.opacity(0.22)).frame(width: 1, height: proxy.size.height * 0.46)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(clockDate, format: .dateTime.weekday(.wide)).font(.system(.title3, design: face == "Editorial Digital" ? .serif : .default).weight(.medium))
+                            Text(clockDate, format: .dateTime.month(.wide).day()).font(.callout).foregroundStyle(.primary.opacity(0.72))
+                            Text("LOCAL TIME").font(.system(size: 9, weight: .semibold, design: .monospaced)).tracking(1.2).foregroundStyle(.primary.opacity(0.54))
+                        }
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                } else {
+                    VStack(alignment: .leading, spacing: 5) {
+                        if face == "Editorial Digital" {
+                            Text(clockDate, format: .dateTime.weekday(.wide).month(.wide).day())
+                                .font(.system(.caption, design: .serif).weight(.medium)).foregroundStyle(.primary.opacity(0.76))
+                        } else {
+                            Text(clockDate, format: .dateTime.weekday(.wide).month(.abbreviated).day())
+                                .font(.system(.caption, design: .default).weight(.medium)).foregroundStyle(.primary.opacity(0.76))
+                        }
+                        Text(clockDate, format: timeFormat)
+                            .font(.system(size: min(58, proxy.size.width * 0.24), weight: .light, design: face == "Editorial Digital" ? .serif : .rounded))
+                            .monospacedDigit().minimumScaleFactor(0.7).lineLimit(1)
+                        if proxy.size.height > 230 {
+                            HStack(spacing: 8) {
+                                Text("LOCAL TIME").font(.system(size: 9, weight: .semibold, design: .monospaced)).tracking(1.1)
+                                Spacer()
+                                Text(TimeZone.current.abbreviation() ?? TimeZone.current.identifier).font(.caption2)
+                            }.foregroundStyle(.primary.opacity(0.62))
+                        }
+                        if showsSeconds { Text(clockDate, format: .dateTime.second()).font(.caption.monospacedDigit()).foregroundStyle(.primary.opacity(0.55)) }
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                }
+            }
+            .padding(compact ? 13 : 18)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        .padding(18).foregroundStyle(.white).desktopWidgetSurface()
+        .foregroundStyle(.primary).desktopWidgetSurface()
+        .contextMenu {
+            Picker("Clock Face", selection: Binding(get: { face }, set: { value in var config = widget.configuration; config["clock.face"] = value; manager.updateConfiguration(config, for: widget.id) })) {
+                ForEach(["Minimal Digital", "Editorial Digital", "Analogue", "Atmospheric"], id: \.self) { Text($0).tag($0) }
+            }
+            Toggle("24-Hour Time", isOn: Binding(get: { uses24Hour }, set: { value in var config = widget.configuration; config["clock.24Hour"] = value ? "true" : "false"; manager.updateConfiguration(config, for: widget.id) }))
+            Toggle("Show Seconds", isOn: Binding(get: { showsSeconds }, set: { value in var config = widget.configuration; config["clock.seconds"] = value ? "true" : "false"; manager.updateConfiguration(config, for: widget.id); manager.windowConfigurationChanged(widget) }))
+        }
         .accessibilityElement(children: .combine).accessibilityLabel("Clock and date")
+    }
+
+    private func analogueFace(at date: Date, diameter: CGFloat) -> some View {
+        let size = max(72, diameter)
+        let components = Calendar.current.dateComponents([.hour, .minute, .second], from: date)
+        let hour = CGFloat((components.hour ?? 0) % 12) + CGFloat(components.minute ?? 0) / 60
+        let minute = CGFloat(components.minute ?? 0) + CGFloat(components.second ?? 0) / 60
+        let second = CGFloat(components.second ?? 0)
+        return ZStack {
+            Circle().fill(.primary.opacity(0.035))
+            Circle().stroke(.primary.opacity(0.28), lineWidth: 0.8)
+            ForEach(0..<12, id: \.self) { tick in
+                Capsule().fill(.primary.opacity(tick.isMultiple(of: 3) ? 0.72 : 0.40))
+                    .frame(width: tick.isMultiple(of: 3) ? 2 : 1, height: tick.isMultiple(of: 3) ? 7 : 4)
+                    .offset(y: -size * 0.42).rotationEffect(.degrees(Double(tick) * 30))
+            }
+            hand(length: 0.24, width: 3.4, diameter: size).rotationEffect(.degrees(Double(hour) * 30))
+            hand(length: 0.35, width: 2.2, diameter: size).rotationEffect(.degrees(Double(minute) * 6))
+            if showsSeconds { hand(length: 0.38, width: 0.8, diameter: size).foregroundStyle(.secondary).rotationEffect(.degrees(Double(second) * 6)) }
+            Circle().fill(.primary).frame(width: 5, height: 5)
+        }
+        .frame(width: size, height: size)
+        .accessibilityLabel(date.formatted(date: .complete, time: .shortened))
+    }
+
+    private func hand(length: CGFloat, width: CGFloat, diameter: CGFloat) -> some View {
+        Capsule().fill(.primary).frame(width: width, height: diameter * length)
+            .offset(y: -diameter * length / 2)
     }
 }
 
 private struct DesktopCalendarWidget: View {
+    let widget: DesktopWidgetInstance
+    @ObservedObject var manager: DesktopWidgetManager
     @ObservedObject var sampling: DesktopWidgetSamplingHub
+    @ObservedObject var events: DesktopCalendarSampler
+    @Environment(\.colorScheme) private var colorScheme
 
     private var days: [Date?] {
         let calendar = Calendar.current
@@ -1002,23 +1390,163 @@ private struct DesktopCalendarWidget: View {
     }
 
     var body: some View {
+        GeometryReader { proxy in
+            let wide = proxy.size.width > proxy.size.height * 1.5
+            let mini = proxy.size.width < 190 || proxy.size.height < 132
+            let tall = !wide && proxy.size.height > 230 && proxy.size.width < 310
+            let expanded = !wide && !tall && proxy.size.height > 205 && proxy.size.width > 300
+            Group {
+                if mini { miniDate }
+                else if wide { weekComposition }
+                else if tall { tallAgenda }
+                else if expanded { expandedComposition }
+                else if proxy.size.height < 185 { smallDate }
+                else { monthComposition(cellHeight: proxy.size.height < 215 ? 15 : 19) }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(13).foregroundStyle(.primary).desktopWidgetSurface()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Calendar for \(sampling.minute.formatted(.dateTime.month(.wide).year()))")
+    }
+
+    private var miniDate: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(sampling.minute, format: .dateTime.month(.abbreviated).year()).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+            Text(sampling.minute, format: .dateTime.day()).font(.system(size: 48, weight: .light, design: .rounded)).monospacedDigit()
+            Text(sampling.minute, format: .dateTime.weekday(.wide)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
+    private var smallDate: some View {
+        HStack(alignment: .center, spacing: 13) {
+            VStack(spacing: 1) {
+                Text(sampling.minute, format: .dateTime.month(.abbreviated)).font(.caption2.weight(.semibold)).textCase(.uppercase).foregroundStyle(.secondary)
+                Text(sampling.minute, format: .dateTime.day()).font(.system(size: 48, weight: .light, design: .rounded)).monospacedDigit()
+            }.frame(width: 77)
+            Rectangle().fill(.primary.opacity(0.14)).frame(width: 1, height: 68)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(sampling.minute, format: .dateTime.weekday(.wide)).font(.headline)
+                Text(sampling.minute, format: .dateTime.year()).font(.caption).foregroundStyle(.secondary)
+                if case .ready(let items) = events.state, let next = items.first {
+                    Text("Next · \(next.startsAt.formatted(date: .omitted, time: .shortened))").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func monthComposition(cellHeight: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(sampling.minute, format: .dateTime.month(.wide).year()).font(.headline)
+                Spacer()
+                if case .ready(let items) = events.state {
+                    Text("\(items.count) upcoming").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            monthGrid(cellHeight: cellHeight)
+        }
+    }
+
+    private var expandedComposition: some View {
+        HStack(alignment: .top, spacing: 15) {
+            monthComposition(cellHeight: 18).frame(maxWidth: .infinity)
+            Rectangle().fill(.primary.opacity(0.14)).frame(width: 1)
+            agenda(limit: 4).frame(width: 145)
+        }
+    }
+
+    private var tallAgenda: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(sampling.minute, format: .dateTime.month(.wide).year()).font(.headline)
-            let symbols = Calendar.current.veryShortWeekdaySymbols
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 7), spacing: 5) {
-                ForEach(Array(symbols.enumerated()), id: \.offset) { _, symbol in Text(symbol).font(.caption2).foregroundStyle(.white.opacity(0.6)) }
-                ForEach(Array(days.enumerated()), id: \.offset) { _, date in
-                    if let date {
-                        Text(date, format: .dateTime.day()).font(.caption.monospacedDigit())
-                            .foregroundStyle(Calendar.current.isDateInToday(date) ? Color.black : Color.white)
-                            .frame(maxWidth: .infinity, minHeight: 19)
-                            .background(Calendar.current.isDateInToday(date) ? Color.white : .clear, in: Circle())
-                    } else { Color.clear.frame(height: 19) }
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(sampling.minute, format: .dateTime.weekday(.wide)).font(.title3.weight(.medium))
+                    Text(sampling.minute, format: .dateTime.month(.wide).day()).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(sampling.minute, format: .dateTime.day()).font(.system(size: 44, weight: .light, design: .rounded)).monospacedDigit()
+            }
+            Divider().overlay(.primary.opacity(0.16))
+            Text("UP NEXT").font(.caption2.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+            agenda(limit: 6)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var weekComposition: some View {
+        let week = weekDates
+        return HStack(spacing: 0) {
+            ForEach(week, id: \.self) { date in
+                VStack(spacing: 9) {
+                    Text(date, format: .dateTime.weekday(.abbreviated)).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                    Text(date, format: .dateTime.day()).font(.system(size: 24, weight: .light, design: .rounded)).monospacedDigit()
+                        .foregroundStyle(Calendar.current.isDateInToday(date) ? (colorScheme == .dark ? Color.black : .white) : .primary)
+                        .frame(width: 36, height: 36).background(Calendar.current.isDateInToday(date) ? Color.primary : .clear, in: Circle())
+                    if case .ready(let items) = events.state,
+                       items.contains(where: { Calendar.current.isDate($0.startsAt, inSameDayAs: date) }) {
+                        Circle().fill(Color.accentColor).frame(width: 4, height: 4)
+                    } else { Circle().fill(.clear).frame(width: 4, height: 4) }
+                }.frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func monthGrid(cellHeight: CGFloat) -> some View {
+        let symbols = Calendar.current.veryShortWeekdaySymbols
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 3) {
+            ForEach(Array(symbols.enumerated()), id: \.offset) { _, symbol in
+                Text(symbol).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+            }
+            ForEach(Array(days.enumerated()), id: \.offset) { _, date in
+                if let date {
+                    Text(date, format: .dateTime.day()).font(.caption2.monospacedDigit())
+                        .foregroundStyle(Calendar.current.isDateInToday(date) ? (colorScheme == .dark ? Color.black : .white) : .primary)
+                        .frame(maxWidth: .infinity, minHeight: cellHeight)
+                        .background(Calendar.current.isDateInToday(date) ? Color.primary : .clear, in: Circle())
+                } else { Color.clear.frame(height: cellHeight) }
+            }
+        }
+    }
+
+    @ViewBuilder private func agenda(limit: Int) -> some View {
+        switch events.state {
+        case .notConnected:
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Agenda is optional.").font(.caption).foregroundStyle(.secondary)
+                Button("Connect Calendar") { events.requestAccess() }.buttonStyle(.bordered).controlSize(.small)
+            }
+        case .requestingAccess: ProgressView("Connecting…").font(.caption)
+        case .accessDenied:
+            Text("Calendar access is off. Change it in System Settings → Privacy & Security → Calendars.")
+                .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        case .unavailable(let message): Text(message).font(.caption2).foregroundStyle(.secondary)
+        case .ready(let items):
+            if items.isEmpty {
+                Text("No upcoming events in the next 14 days.").font(.caption).foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(items.prefix(limit)) { event in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(event.title).font(.caption.weight(.medium)).lineLimit(2)
+                            Text(event.isAllDay ? "All day · \(event.startsAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))" : event.startsAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()))
+                                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            if let location = event.location, !location.isEmpty {
+                                Text(location).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                            }
+                        }
+                    }
                 }
             }
         }
-        .padding(16).foregroundStyle(.white).desktopWidgetSurface()
-        .accessibilityLabel("Calendar for \(sampling.minute.formatted(.dateTime.month(.wide).year()))")
+    }
+
+    private var weekDates: [Date] {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: sampling.minute)
+        let offset = (calendar.component(.weekday, from: today) - calendar.firstWeekday + 7) % 7
+        guard let start = calendar.date(byAdding: .day, value: -offset, to: today) else { return [today] }
+        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
     }
 }
 
@@ -1033,10 +1561,10 @@ private struct DesktopCountdownWidget: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("COUNTDOWN").font(.caption2.weight(.semibold)).tracking(1.2).foregroundStyle(.white.opacity(0.7))
+            Text("COUNTDOWN").font(.caption2.weight(.semibold)).tracking(1.2).foregroundStyle(.primary.opacity(0.7))
             Text("\(max(0, Calendar.current.dateComponents([.day], from: sampling.minute, to: target).day ?? 0))")
                 .font(.system(size: 48, weight: .light, design: .rounded)).monospacedDigit()
-            Text("days remaining").font(.caption).foregroundStyle(.white.opacity(0.78))
+            Text("days remaining").font(.caption).foregroundStyle(.primary.opacity(0.78))
             if manager.isEditing {
                 DatePicker("Target", selection: Binding(get: { target }, set: { date in
                     var values = widget.configuration
@@ -1046,7 +1574,7 @@ private struct DesktopCountdownWidget: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(18).foregroundStyle(.white).desktopWidgetSurface()
+        .padding(18).foregroundStyle(.primary).desktopWidgetSurface()
     }
 }
 
@@ -1072,7 +1600,7 @@ private struct DesktopFocusTimerWidget: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("FOCUS").font(.caption2.weight(.semibold)).tracking(1.2).foregroundStyle(.white.opacity(0.7))
+            Text("FOCUS").font(.caption2.weight(.semibold)).tracking(1.2).foregroundStyle(.primary.opacity(0.7))
             Text(timeLabel).font(.system(size: 46, weight: .light, design: .rounded)).monospacedDigit()
             HStack {
                 Button(controlTitle) {
@@ -1100,7 +1628,7 @@ private struct DesktopFocusTimerWidget: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .padding(18).foregroundStyle(.white).desktopWidgetSurface()
+        .padding(18).foregroundStyle(.primary).desktopWidgetSurface()
     }
 }
 
@@ -1134,7 +1662,7 @@ private struct DesktopNotesWidget: View {
             TextEditor(text: text).scrollContentBackground(.hidden).font(.body)
                 .accessibilityLabel("Desktop note")
         }
-        .padding(14).foregroundStyle(.white).desktopWidgetSurface()
+        .padding(14).foregroundStyle(.primary).desktopWidgetSurface()
         .onAppear { draft = widget.configuration["text"] ?? "" }
         .onChange(of: widget.configuration["text"]) { _, value in
             guard let value, value != draft else { return }
@@ -1161,7 +1689,7 @@ private struct DesktopWorldClockWidget: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("WORLD CLOCK").font(.caption2.weight(.semibold)).tracking(1.1).foregroundStyle(.white.opacity(0.7))
+            Text("WORLD CLOCK").font(.caption2.weight(.semibold)).tracking(1.1).foregroundStyle(.primary.opacity(0.7))
             ForEach(zones, id: \.self) { identifier in
                 if let zone = TimeZone(identifier: identifier) {
                     HStack {
@@ -1180,7 +1708,7 @@ private struct DesktopWorldClockWidget: View {
                 )).textFieldStyle(.roundedBorder)
             }
         }
-        .padding(16).foregroundStyle(.white).desktopWidgetSurface()
+        .padding(16).foregroundStyle(.primary).desktopWidgetSurface()
         .accessibilityElement(children: .contain).accessibilityLabel("World clock")
     }
 
@@ -1200,6 +1728,9 @@ private struct DesktopWeatherWidget: View {
     @AppStorage("studio.weatherContact") private var contactEmail = ""
 
     private var state: DesktopWeatherState? { manager.weather.states[widget.id] }
+    private var isCompact: Bool { widget.width < 0.25 && widget.height < 0.16 }
+    private var isWide: Bool { widget.width >= 0.34 && widget.height < 0.22 }
+    private var isLarge: Bool { widget.height >= 0.23 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -1207,12 +1738,12 @@ private struct DesktopWeatherWidget: View {
                 Label("WEATHER", systemImage: "cloud.sun.fill").font(.caption2.weight(.semibold)).tracking(1)
                 Spacer(minLength: 4)
                 if let location = widget.configuration["locationName"], !location.isEmpty {
-                    Text(location).font(.caption).lineLimit(1).foregroundStyle(.white.opacity(0.72))
+                    Text(location).font(.caption).lineLimit(1).foregroundStyle(.primary.opacity(0.72))
                 }
             }
             forecastContent
             if manager.isEditing {
-                Divider().overlay(.white.opacity(0.2))
+                Divider().overlay(.primary.opacity(0.2))
                 TextField("Place name", text: setting("locationName"))
                     .textFieldStyle(.roundedBorder).accessibilityLabel("Weather location name")
                 HStack {
@@ -1227,13 +1758,13 @@ private struct DesktopWeatherWidget: View {
                 TextField("Maintainer contact email", text: $contactEmail)
                     .textFieldStyle(.roundedBorder).accessibilityLabel("Weather API contact email")
                 Text("Studio sends this email and coordinates rounded to 0.01° to MET Norway. No GPS is used.")
-                    .font(.caption2).foregroundStyle(.white.opacity(0.68)).fixedSize(horizontal: false, vertical: true)
+                    .font(.caption2).foregroundStyle(.primary.opacity(0.68)).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             Link("Data from MET Norway · CC BY 4.0", destination: URL(string: "https://api.met.no/doc/License.html")!)
-                .font(.caption2).foregroundStyle(.white.opacity(0.72))
+                .font(.caption2).foregroundStyle(.primary.opacity(0.72))
         }
-        .padding(15).foregroundStyle(.white).desktopWidgetSurface()
+        .padding(15).foregroundStyle(.primary).desktopWidgetSurface()
         .onChange(of: acceptedTermsVersion) { _, _ in manager.windowConfigurationChanged(widget) }
         .onChange(of: contactEmail) { _, _ in manager.windowConfigurationChanged(widget) }
     }
@@ -1244,41 +1775,82 @@ private struct DesktopWeatherWidget: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Weather is off until you accept the data provider’s terms.").font(.caption)
                 Link("Read MET Norway API terms", destination: URL(string: "https://api.met.no/doc/TermsOfService")!)
-                    .font(.caption).foregroundStyle(.white.opacity(0.78))
+                    .font(.caption).foregroundStyle(.primary.opacity(0.78))
             }
         } else {
             switch state {
             case .ready(let forecast, let updatedAt, let staleMessage):
-                HStack(alignment: .center, spacing: 12) {
-                    Image(systemName: weatherSymbol(forecast.symbolCode))
-                        .symbolRenderingMode(.hierarchical).font(.system(size: 42, weight: .light))
-                    VStack(alignment: .leading, spacing: 1) {
+                if isCompact {
+                    HStack(spacing: 10) {
+                        Image(systemName: weatherSymbol(forecast.symbolCode)).symbolRenderingMode(.hierarchical)
+                            .font(.system(size: 31, weight: .light))
                         Text(String(format: "%.0f°", forecast.temperatureCelsius))
-                            .font(.system(size: 38, weight: .light, design: .rounded)).monospacedDigit()
-                        if let apparent = forecast.apparentTemperatureCelsius {
-                            Text("Feels like \(String(format: "%.0f°", apparent)) C").font(.caption2).foregroundStyle(.white.opacity(0.7))
+                            .font(.system(size: 40, weight: .light, design: .rounded)).monospacedDigit()
+                        Spacer(minLength: 0)
+                    }
+                } else {
+                    HStack(alignment: .center, spacing: 12) {
+                        Image(systemName: weatherSymbol(forecast.symbolCode))
+                            .symbolRenderingMode(.hierarchical).font(.system(size: 42, weight: .light))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(String(format: "%.0f°", forecast.temperatureCelsius))
+                                .font(.system(size: 38, weight: .light, design: .rounded)).monospacedDigit()
+                            if let apparent = forecast.apparentTemperatureCelsius {
+                                Text("Feels like \(String(format: "%.0f°", apparent)) C").font(.caption2).foregroundStyle(.primary.opacity(0.7))
+                            }
                         }
                     }
                 }
-                if let precipitation = forecast.precipitationProbabilityPercent {
+                if !isCompact, let precipitation = forecast.precipitationProbabilityPercent {
                     Label("\(Int(precipitation.rounded()))% precipitation · \(String(format: "%.1f", forecast.precipitationMillimeters ?? 0)) mm", systemImage: "drop.fill")
                         .font(.caption).lineLimit(1)
                 }
-                HStack(spacing: 12) {
-                    if let wind = forecast.windSpeedMetersPerSecond { Label("\(String(format: "%.0f", wind)) m/s", systemImage: "wind") }
-                    if let humidity = forecast.relativeHumidityPercent { Label("\(Int(humidity.rounded()))%", systemImage: "humidity.fill") }
-                }.font(.caption2).foregroundStyle(.white.opacity(0.76))
-                Text("Forecast \(forecast.time.formatted(date: .omitted, time: .shortened)) · retrieved \(updatedAt, style: .relative) ago")
-                    .font(.caption2).foregroundStyle(.white.opacity(0.62)).lineLimit(1)
+                if !isCompact {
+                    if let high = forecast.highCelsius, let low = forecast.lowCelsius {
+                        Label("H \(Int(high.rounded()))°  ·  L \(Int(low.rounded()))°", systemImage: "thermometer.medium")
+                            .font(.caption.weight(.medium)).foregroundStyle(.primary.opacity(0.82))
+                    }
+                    HStack(spacing: 12) {
+                        if let wind = forecast.windSpeedMetersPerSecond { Label("\(String(format: "%.0f", wind)) m/s", systemImage: "wind") }
+                        if let humidity = forecast.relativeHumidityPercent { Label("\(Int(humidity.rounded()))%", systemImage: "humidity.fill") }
+                    }.font(.caption2).foregroundStyle(.primary.opacity(0.76))
+                    Text("Forecast \(forecast.time.formatted(date: .omitted, time: .shortened)) · retrieved \(updatedAt, style: .relative) ago")
+                        .font(.caption2).foregroundStyle(.primary.opacity(0.62)).lineLimit(1)
+                }
+                if isWide || isLarge {
+                    hourlyForecast(forecast.hourly, limit: isWide ? 6 : 8)
+                }
                 if let staleMessage { Text(staleMessage).font(.caption2).foregroundStyle(.orange) }
             case .loading:
                 ProgressView("Loading forecast…").font(.caption)
             case .unavailable(let message):
-                Text(message).font(.caption).foregroundStyle(.white.opacity(0.74)).fixedSize(horizontal: false, vertical: true)
-                if contactEmail.isEmpty { Text("Enter a maintainer contact email while editing.").font(.caption2).foregroundStyle(.white.opacity(0.68)) }
+                Text(message).font(.caption).foregroundStyle(.primary.opacity(0.74)).fixedSize(horizontal: false, vertical: true)
+                if contactEmail.isEmpty { Text("Enter a maintainer contact email while editing.").font(.caption2).foregroundStyle(.primary.opacity(0.68)) }
             case nil:
-                Text("Add a place and coordinates in Edit layout.").font(.caption).foregroundStyle(.white.opacity(0.74))
+                Text("Add a place and coordinates in Edit layout.").font(.caption).foregroundStyle(.primary.opacity(0.74))
             }
+        }
+    }
+
+    @ViewBuilder
+    private func hourlyForecast(_ points: [DesktopWeatherForecast.HourlyPoint], limit: Int) -> some View {
+        if !points.isEmpty {
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(Array(points.prefix(limit).enumerated()), id: \.offset) { index, point in
+                    VStack(spacing: 5) {
+                        Text(index == 0 ? "Now" : point.time.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted))))
+                            .font(.caption2).foregroundStyle(.primary.opacity(0.72))
+                        Image(systemName: weatherSymbol(point.symbolCode)).symbolRenderingMode(.hierarchical)
+                            .font(.system(size: 16, weight: .regular))
+                        Text("\(Int(point.temperatureCelsius.rounded()))°")
+                            .font(.caption.weight(.medium)).monospacedDigit()
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.top, 4)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Hourly forecast, \(points.prefix(limit).count) forecast periods")
         }
     }
 
@@ -1325,18 +1897,18 @@ private struct DesktopSunMoonWidget: View {
                     Text(snapshot.lunarPhase).font(.title3.weight(.medium))
                 }
                 Text("\(Int((snapshot.lunarIllumination * 100).rounded()))% illuminated")
-                    .font(.caption).foregroundStyle(.white.opacity(0.72))
-                Divider().overlay(.white.opacity(0.2))
+                    .font(.caption).foregroundStyle(.primary.opacity(0.72))
+                Divider().overlay(.primary.opacity(0.2))
                 if let sunrise = snapshot.sunrise, let sunset = snapshot.sunset {
                     Label("Sunrise  \(clockTime(sunrise))", systemImage: "sunrise.fill")
                     Label("Sunset  \(clockTime(sunset))", systemImage: "sunset.fill")
                 } else {
                     Text("Sunrise and sunset are unavailable for this date at this latitude.")
-                        .font(.caption).foregroundStyle(.white.opacity(0.72))
+                        .font(.caption).foregroundStyle(.primary.opacity(0.72))
                 }
             } else {
                 Text("Add coordinates to see local sunrise, sunset and moon phase.")
-                    .font(.caption).foregroundStyle(.white.opacity(0.72))
+                    .font(.caption).foregroundStyle(.primary.opacity(0.72))
             }
             if manager.isEditing {
                 HStack {
@@ -1348,7 +1920,7 @@ private struct DesktopSunMoonWidget: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(15).foregroundStyle(.white).desktopWidgetSurface()
+        .padding(15).foregroundStyle(.primary).desktopWidgetSurface()
         .accessibilityElement(children: .contain).accessibilityLabel("Sun and Moon")
     }
 
@@ -1433,7 +2005,7 @@ private struct DesktopTasksWidget: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(14).foregroundStyle(.white).desktopWidgetSurface()
+        .padding(14).foregroundStyle(.primary).desktopWidgetSurface()
     }
 
     private func addTask() {
@@ -1459,7 +2031,7 @@ private struct DesktopAppLauncherWidget: View {
         VStack(alignment: .leading, spacing: 9) {
             Label("APP LAUNCHER", systemImage: "square.grid.2x2").font(.caption2.weight(.semibold)).tracking(0.9)
             if apps.isEmpty {
-                Text("Add apps you use often.").font(.caption).foregroundStyle(.white.opacity(0.7))
+                Text("Add apps you use often.").font(.caption).foregroundStyle(.primary.opacity(0.7))
             }
             ForEach(apps) { app in
                 Button {
@@ -1482,7 +2054,7 @@ private struct DesktopAppLauncherWidget: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(14).foregroundStyle(.white).desktopWidgetSurface()
+        .padding(14).foregroundStyle(.primary).desktopWidgetSurface()
         .alert("Couldn’t open application", isPresented: Binding(get: { launchError != nil }, set: { if !$0 { launchError = nil } })) {
             Button("OK", role: .cancel) { launchError = nil }
         } message: { Text(launchError ?? "") }
@@ -1534,20 +2106,20 @@ private struct DesktopDeveloperStatusWidget: View {
                               systemImage: snapshot.isClean ? "checkmark.circle" : "circle.dashed")
                     }
                     Text("Updated \(snapshot.sampledAt, style: .relative) ago")
-                        .font(.caption2).foregroundStyle(.white.opacity(0.6))
+                        .font(.caption2).foregroundStyle(.primary.opacity(0.6))
                 } else {
                     ProgressView("Reading repository").font(.caption)
                 }
             } else {
                 Text("Choose one Git repository to show its current branch and tracked changes.")
-                    .font(.caption).foregroundStyle(.white.opacity(0.72))
+                    .font(.caption).foregroundStyle(.primary.opacity(0.72))
             }
             Button(repositoryName == nil ? "Choose repository…" : "Change repository…", systemImage: "folder") {
                 chooseRepository()
             }.buttonStyle(.bordered)
             Spacer(minLength: 0)
         }
-        .padding(15).foregroundStyle(.white).desktopWidgetSurface()
+        .padding(15).foregroundStyle(.primary).desktopWidgetSurface()
         .alert("Couldn’t add repository", isPresented: Binding(get: { setupError != nil }, set: { if !$0 { setupError = nil } })) {
             Button("OK", role: .cancel) { setupError = nil }
         } message: { Text(setupError ?? "") }
@@ -1676,12 +2248,12 @@ private struct DesktopDailyInspirationWidget: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("DAILY INSPIRATION", systemImage: "sparkle").font(.caption2.weight(.semibold)).tracking(0.8).foregroundStyle(.white.opacity(0.7))
+            Label("DAILY INSPIRATION", systemImage: "sparkle").font(.caption2.weight(.semibold)).tracking(0.8).foregroundStyle(.primary.opacity(0.7))
             Text(todayLine).font(.system(.title2, design: .serif)).fixedSize(horizontal: false, vertical: true)
-            Text("Studio").font(.caption).foregroundStyle(.white.opacity(0.68))
+            Text("Studio").font(.caption).foregroundStyle(.primary.opacity(0.68))
             Spacer(minLength: 0)
         }
-        .padding(18).foregroundStyle(.white).desktopWidgetSurface()
+        .padding(18).foregroundStyle(.primary).desktopWidgetSurface()
         .accessibilityElement(children: .combine).accessibilityLabel("Daily inspiration: \(todayLine), by Studio")
     }
 }
@@ -1767,7 +2339,7 @@ private struct DesktopSystemWidget: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label(kind.title.uppercased(), systemImage: symbol)
-                .font(.caption2.weight(.semibold)).tracking(1).foregroundStyle(.white.opacity(0.72))
+                .font(.caption2.weight(.semibold)).tracking(1).foregroundStyle(.primary.opacity(0.72))
             switch kind {
             case .cpuMonitor: cpuView
             case .memoryMonitor: memoryView
@@ -1783,12 +2355,12 @@ private struct DesktopSystemWidget: View {
                     if snapshot.thermalState != .nominal { Text(snapshot.thermalState.title) }
                     if snapshot.memoryPressure == .warning { Text("Memory pressure") }
                     if snapshot.memoryPressure == .critical { Text("Critical memory pressure") }
-                }.font(.caption2).foregroundStyle(.white.opacity(0.64))
+                }.font(.caption2).foregroundStyle(.primary.opacity(0.64))
             }
             Text("Updated every \(Int(snapshot.samplingInterval))s")
-                .font(.caption2).foregroundStyle(.white.opacity(0.54))
+                .font(.caption2).foregroundStyle(.primary.opacity(0.54))
         }
-        .padding(16).foregroundStyle(.white).desktopWidgetSurface()
+        .padding(16).foregroundStyle(.primary).desktopWidgetSurface()
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(kind.title), sampled every \(Int(snapshot.samplingInterval)) seconds")
     }
@@ -1808,8 +2380,10 @@ private struct DesktopSystemWidget: View {
         VStack(alignment: .leading, spacing: 7) {
             Text(snapshot.systemCPUPercent.map { String(format: "%.0f%%", $0) } ?? "Measuring")
                 .font(.system(size: 38, weight: .light, design: .rounded)).monospacedDigit()
-            Text("System-wide processor use").font(.caption).foregroundStyle(.white.opacity(0.68))
+            Text("System-wide processor use").font(.caption).foregroundStyle(.primary.opacity(0.68))
             if let percent = snapshot.systemCPUPercent { ProgressView(value: percent, total: 100).tint(Color(red: 0.70, green: 0.78, blue: 0.61)) }
+            DesktopMetricSparkline(values: sampler.history.compactMap(\.cpuPercent), tint: Color(red: 0.70, green: 0.78, blue: 0.61))
+                .frame(height: 42).accessibilityLabel("Recent system processor history")
         }
     }
 
@@ -1817,11 +2391,13 @@ private struct DesktopSystemWidget: View {
         VStack(alignment: .leading, spacing: 7) {
             Text(snapshot.activeMemoryBytes.map(Self.memoryLabel) ?? "Measuring")
                 .font(.system(size: 30, weight: .light, design: .rounded)).monospacedDigit()
-            Text("Active + wired + compressed · system-wide").font(.caption).foregroundStyle(.white.opacity(0.68)).lineLimit(2)
+            Text("Active + wired + compressed · system-wide").font(.caption).foregroundStyle(.primary.opacity(0.68)).lineLimit(2)
             if let bytes = snapshot.activeMemoryBytes, snapshot.physicalMemoryBytes > 0 {
                 ProgressView(value: min(Double(bytes) / Double(snapshot.physicalMemoryBytes), 1), total: 1)
                     .tint(Color(red: 0.70, green: 0.78, blue: 0.61))
             }
+            DesktopMetricSparkline(values: sampler.history.compactMap(\.memoryPercent), tint: Color(red: 0.70, green: 0.78, blue: 0.61))
+                .frame(height: 36).accessibilityLabel("Recent system memory history")
         }
     }
 
@@ -1829,8 +2405,13 @@ private struct DesktopSystemWidget: View {
         VStack(alignment: .leading, spacing: 11) {
             networkLine("Download", symbol: "arrow.down", rate: snapshot.receiveBytesPerSecond)
             networkLine("Upload", symbol: "arrow.up", rate: snapshot.sendBytesPerSecond)
+            DesktopMetricSparkline(values: sampler.history.compactMap { point in
+                guard let incoming = point.receiveBytesPerSecond, let outgoing = point.sendBytesPerSecond else { return nil }
+                return (incoming + outgoing) / 2
+            }, tint: Color(red: 0.70, green: 0.78, blue: 0.61))
+                .frame(height: 38).accessibilityLabel("Recent network throughput history")
             Text("Physical Ethernet interfaces · rolling sample")
-                .font(.caption2).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
+                .font(.caption2).foregroundStyle(.primary.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -1838,7 +2419,7 @@ private struct DesktopSystemWidget: View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
             Image(systemName: symbol).font(.caption)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.caption).foregroundStyle(.white.opacity(0.68))
+                Text(title).font(.caption).foregroundStyle(.primary.opacity(0.68))
                 Text(rate.map { "\(Self.memoryLabel(UInt64(max(0, $0))))/s" } ?? "Measuring")
                     .font(.system(size: 23, weight: .light, design: .rounded)).monospacedDigit()
             }
@@ -1849,7 +2430,7 @@ private struct DesktopSystemWidget: View {
         VStack(alignment: .leading, spacing: 7) {
             Text(snapshot.volumeFreeBytes.map(Self.memoryLabel) ?? "Unavailable")
                 .font(.system(size: 31, weight: .light, design: .rounded)).monospacedDigit()
-            Text("Available on Studio’s Application Support volume").font(.caption).foregroundStyle(.white.opacity(0.68)).lineLimit(2)
+            Text("Available on Studio’s Application Support volume").font(.caption).foregroundStyle(.primary.opacity(0.68)).lineLimit(2)
             if let free = snapshot.volumeFreeBytes, let total = snapshot.volumeTotalBytes, total > 0 {
                 ProgressView(value: Double(total - min(free, total)), total: Double(total))
                     .tint(Color(red: 0.70, green: 0.78, blue: 0.61))
@@ -1862,16 +2443,37 @@ private struct DesktopSystemWidget: View {
             if let percent = snapshot.batteryPercent {
                 Text(String(format: "%.0f%%", percent)).font(.system(size: 42, weight: .light, design: .rounded)).monospacedDigit()
                 Label(snapshot.isCharging == true ? "Charging" : "On battery", systemImage: snapshot.isCharging == true ? "bolt.fill" : "battery.75percent")
-                    .font(.caption).foregroundStyle(.white.opacity(0.72))
+                    .font(.caption).foregroundStyle(.primary.opacity(0.72))
             } else {
                 Text("No battery").font(.title3.weight(.medium))
-                Text("This display reports no built-in battery.").font(.caption).foregroundStyle(.white.opacity(0.68))
+                Text("This display reports no built-in battery.").font(.caption).foregroundStyle(.primary.opacity(0.68))
             }
         }
     }
 
     private static func memoryLabel(_ bytes: UInt64) -> String {
         ByteCountFormatter.string(fromByteCount: Int64(min(bytes, UInt64(Int64.max))), countStyle: .memory)
+    }
+}
+
+private struct DesktopMetricSparkline: View {
+    let values: [Double]
+    let tint: Color
+
+    var body: some View {
+        Canvas { context, size in
+            guard values.count > 1 else { return }
+            let maximum = max(values.max() ?? 1, 1)
+            var path = Path()
+            for (index, value) in values.enumerated() {
+                let x = size.width * CGFloat(index) / CGFloat(max(1, values.count - 1))
+                let y = size.height * (1 - CGFloat(min(max(value / maximum, 0), 1)))
+                if index == 0 { path.move(to: CGPoint(x: x, y: y)) }
+                else { path.addLine(to: CGPoint(x: x, y: y)) }
+            }
+            context.stroke(path, with: .color(tint.opacity(0.92)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -1896,10 +2498,31 @@ private extension View {
 private struct DesktopWidgetTheme {
     var background: Color
     var accent: Color
+    var surface: Color
+    var material: StudioWidgetMaterial
+    var foreground: Color
+    var colorScheme: ColorScheme
+    var shape: StudioWidgetShape
+    var opacity: Double
+    var typeface: StudioWidgetTypeface
+    var fontSize: Double
 
-    init(tokens: [String: String]) {
-        background = Self.color(tokens["background"], fallback: Color(red: 0.10, green: 0.13, blue: 0.11))
-        accent = Self.color(tokens["accent"], fallback: Color(red: 0.63, green: 0.67, blue: 0.55))
+    init(tokens: [String: String], configuration: [String: String] = [:]) {
+        let palette = StudioWidgetPalette(rawValue: configuration["studio.palette"] ?? "Follow Scene") ?? .followScene
+        material = StudioWidgetMaterial(rawValue: configuration["studio.material"] ?? "Frosted") ?? .frosted
+        shape = StudioWidgetShape(rawValue: configuration["studio.shape"] ?? "Rounded Rectangle") ?? .rounded
+        opacity = min(max(Double(configuration["studio.opacity"] ?? "0.82") ?? 0.82, 0.25), 1)
+        typeface = StudioWidgetTypeface(rawValue: configuration["studio.typeface"] ?? "SF Pro") ?? .system
+        fontSize = min(max(Double(configuration["studio.fontSize"] ?? "13") ?? 13, 10), 24)
+        colorScheme = palette == .paper || material == .solidLight ? .light : .dark
+        background = Self.color(palette == .followScene ? tokens["background"] : palette.backgroundHex,
+                                fallback: Color(red: 0.10, green: 0.13, blue: 0.11))
+        accent = Self.color(configuration["studio.customAccent"] ?? (palette == .followScene ? tokens["accent"] : palette.accentHex),
+                            fallback: Color(red: 0.63, green: 0.67, blue: 0.55))
+        surface = Self.color(palette == .followScene ? tokens["surface"] : palette.surfaceHex,
+                             fallback: Color(red: 0.15, green: 0.17, blue: 0.15))
+        foreground = Self.color(palette == .followScene ? tokens["text"] : palette.foregroundHex,
+                                fallback: Color(red: 0.94, green: 0.94, blue: 0.91))
     }
 
     private static func color(_ value: String?, fallback: Color) -> Color {
@@ -1909,6 +2532,16 @@ private struct DesktopWidgetTheme {
         return Color(.sRGB, red: Double((rgb >> 16) & 0xff) / 255,
                      green: Double((rgb >> 8) & 0xff) / 255,
                      blue: Double(rgb & 0xff) / 255, opacity: 1)
+    }
+
+    var defaultFont: Font {
+        let design: Font.Design = switch typeface {
+        case .system: .default
+        case .rounded: .rounded
+        case .serif: .serif
+        case .monospaced: .monospaced
+        }
+        return .system(size: fontSize, design: design)
     }
 }
 
@@ -1927,10 +2560,37 @@ private struct DesktopWidgetSurfaceModifier: ViewModifier {
     @Environment(\.desktopWidgetTheme) private var theme
 
     func body(content: Content) -> some View {
+        let shape: AnyShape = switch theme.shape {
+        case .circle: AnyShape(Circle())
+        case .pill: AnyShape(Capsule())
+        case .rounded, .borderless: AnyShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
         content
-            .background(LinearGradient(colors: [theme.accent.opacity(0.34), theme.background], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(theme.accent.opacity(0.27)))
-            .shadow(color: .black.opacity(0.16), radius: 14, y: 6)
+            .clipShape(shape)
+            .background {
+                switch theme.material {
+                case .bare: Color.clear
+                case .frosted: shape.fill(.ultraThinMaterial).overlay(shape.fill(theme.background.opacity(0.38 * theme.opacity)))
+                case .tinted: shape.fill(LinearGradient(colors: [theme.accent.opacity(0.30 * theme.opacity), theme.background.opacity(0.94 * theme.opacity)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                case .solidDark: shape.fill(Color(red: 0.07, green: 0.08, blue: 0.09).opacity(0.96 * theme.opacity))
+                case .solidLight: shape.fill(Color(red: 0.96, green: 0.95, blue: 0.91).opacity(0.97 * theme.opacity))
+                case .glass:
+                    if #available(macOS 26.0, *) { shape.fill(.clear).glassEffect(.regular.tint(theme.accent.opacity(0.10 * theme.opacity)), in: shape) }
+                    else { shape.fill(.regularMaterial).overlay(shape.fill(theme.accent.opacity(0.08 * theme.opacity))) }
+                case .liquid:
+                    if #available(macOS 26.0, *) { shape.fill(.clear).glassEffect(.regular.tint(theme.accent.opacity(0.14 * theme.opacity)), in: shape) }
+                    else { shape.fill(.regularMaterial).overlay(shape.fill(theme.accent.opacity(0.14 * theme.opacity))) }
+                case .liquidDark:
+                    if #available(macOS 26.0, *) { shape.fill(.clear).glassEffect(.regular.tint(theme.background.opacity(0.45 * theme.opacity)), in: shape) }
+                    else { shape.fill(.regularMaterial).overlay(shape.fill(theme.background.opacity(0.52 * theme.opacity))) }
+                }
+            }
+            .overlay {
+                if theme.material != .bare && theme.shape != .borderless {
+                    shape.stroke(theme.accent.opacity((theme.material == .frosted ? 0.18 : 0.28) * theme.opacity), lineWidth: 0.8)
+                }
+            }
+            .shadow(color: .black.opacity(theme.material == .bare || theme.shape == .borderless ? 0 : 0.14 * theme.opacity), radius: 14, y: 6)
     }
 }
 

@@ -37,6 +37,15 @@ struct DesktopWeatherForecast: Codable, Equatable, Sendable {
     let precipitationMillimeters: Double?
     let precipitationProbabilityPercent: Double?
     let symbolCode: String?
+    var hourly: [HourlyPoint] = []
+    var highCelsius: Double? = nil
+    var lowCelsius: Double? = nil
+
+    struct HourlyPoint: Codable, Equatable, Sendable {
+        var time: Date
+        var temperatureCelsius: Double
+        var symbolCode: String?
+    }
 
     static func parse(_ data: Data, now: Date = .now) throws -> Self {
         let root = try JSONDecoder().decode(Root.self, from: data)
@@ -47,6 +56,15 @@ struct DesktopWeatherForecast: Codable, Equatable, Sendable {
               let temperature = point.data.instant.details.temperature else {
             throw ParseError.missingForecast
         }
+        let upcoming = root.properties.timeseries.compactMap { entry -> HourlyPoint? in
+            guard let date = formatter.date(from: entry.time), date >= now,
+                  let temperature = entry.data.instant.details.temperature else { return nil }
+            return HourlyPoint(time: date, temperatureCelsius: temperature,
+                               symbolCode: entry.data.next1Hours?.summary?.symbolCode
+                                ?? entry.data.next6Hours?.summary?.symbolCode
+                                ?? entry.data.next12Hours?.summary?.symbolCode)
+        }.prefix(8)
+        let values = upcoming.map(\.temperatureCelsius)
         return Self(time: time,
                     temperatureCelsius: temperature,
                     apparentTemperatureCelsius: point.data.instant.details.apparentTemperature,
@@ -58,7 +76,8 @@ struct DesktopWeatherForecast: Codable, Equatable, Sendable {
                         ?? point.data.next6Hours?.details.precipitationProbability,
                     symbolCode: point.data.next1Hours?.summary?.symbolCode
                         ?? point.data.next6Hours?.summary?.symbolCode
-                        ?? point.data.next12Hours?.summary?.symbolCode)
+                        ?? point.data.next12Hours?.summary?.symbolCode,
+                    hourly: Array(upcoming), highCelsius: values.max(), lowCelsius: values.min())
     }
 
     private struct Root: Decodable { let properties: Properties }
@@ -103,8 +122,7 @@ struct DesktopWeatherCacheEntry: Codable, Equatable, Sendable {
 struct DesktopWeatherCacheStore {
     let root: URL
     static var applicationSupportRoot: URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
+        let support = StudioStorageRoots.applicationSupport
         return support.appendingPathComponent("Studio/DesktopWidgets/Weather", isDirectory: true)
     }
 

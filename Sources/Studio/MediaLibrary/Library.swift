@@ -44,10 +44,10 @@ final class Library: ObservableObject {
     private var importCancellationToken: ImportCancellationToken?
 
     init(root: URL? = nil) {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
+        let support = StudioStorageRoots.applicationSupport
         self.root = root ?? support.appendingPathComponent("Studio/Media", isDirectory: true)
         indexURL = self.root.deletingLastPathComponent().appendingPathComponent("library.json")
+        logger.info("Library storage resolved to \(self.root.path, privacy: .private); catalog \(self.indexURL.path, privacy: .private)")
         do {
             try fileManager.createDirectory(at: self.root, withIntermediateDirectories: true)
             load()
@@ -491,6 +491,7 @@ private enum LibraryLoadError: LocalizedError {
                 let availableIDs = Set(items.map(\.id))
                 var seenRecentlyUsed = Set<UUID>()
                 recentlyUsedIDs = document.recentlyUsedIDs.filter { availableIDs.contains($0) && seenRecentlyUsed.insert($0).inserted }
+                logger.info("Loaded wallpaper library schema \(document.schemaVersion, privacy: .public) with \(document.items.count, privacy: .public) records")
                 if document.schemaVersion < LibraryDocument.currentSchema {
                     try backupIndexBeforeMigration()
                     try persist()
@@ -518,7 +519,7 @@ private enum LibraryLoadError: LocalizedError {
             let message = "Studio couldn’t load its wallpaper library. Your existing library file was left untouched. (\(failure.localizedDescription))"
             loadError = message
             importError = message
-            logger.error("Library catalog could not be loaded; source left untouched (\(failure.domain, privacy: .public), \(failure.code, privacy: .public))")
+            logger.error("Library catalog could not be loaded from \(self.indexURL.path, privacy: .private); source left untouched (\(failure.domain, privacy: .public), \(failure.code, privacy: .public)): \(failure.localizedDescription, privacy: .private)")
         }
     }
 

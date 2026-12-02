@@ -37,6 +37,14 @@ struct DesktopSystemSnapshot: Equatable, Sendable {
     var samplingInterval: TimeInterval
 }
 
+struct DesktopSystemHistoryPoint: Equatable, Sendable {
+    var sampledAt: Date
+    var cpuPercent: Double?
+    var memoryPercent: Double?
+    var receiveBytesPerSecond: Double?
+    var sendBytesPerSecond: Double?
+}
+
 /// One shared sampler is started only while one of the system widgets is visible.
 @MainActor
 final class DesktopSystemMetricsSampler: ObservableObject {
@@ -56,6 +64,7 @@ final class DesktopSystemMetricsSampler: ObservableObject {
         memoryPressure: .normal,
         samplingInterval: 5
     )
+    @Published private(set) var history: [DesktopSystemHistoryPoint] = []
 
     private var clients = Set<UUID>()
     private var task: Task<Void, Never>?
@@ -247,6 +256,13 @@ final class DesktopSystemMetricsSampler: ObservableObject {
                                                                                        lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
                                                                                        thermalState: ProcessInfo.processInfo.thermalState,
                                                                                        memoryPressure: memoryPressure))
+        let point = DesktopSystemHistoryPoint(sampledAt: date,
+                                              cpuPercent: cpuPercent,
+                                              memoryPercent: memory.map { Double($0) / Double(max(1, ProcessInfo.processInfo.physicalMemory)) * 100 },
+                                              receiveBytesPerSecond: receiveRate,
+                                              sendBytesPerSecond: sendRate)
+        history.append(point)
+        if history.count > 60 { history.removeFirst(history.count - 60) }
     }
 
     static func utilization(previous: [UInt64], current: [UInt64]) -> Double? {
@@ -321,8 +337,8 @@ final class DesktopSystemMetricsSampler: ObservableObject {
     }
 
     private static func readVolumeCapacity() -> (UInt64?, UInt64?) {
-        guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
-              let values = try? support.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey]) else {
+        let support = StudioStorageRoots.applicationSupport
+        guard let values = try? support.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey]) else {
             return (nil, nil)
         }
         let free = values.volumeAvailableCapacityForImportantUsage.map { UInt64(max(0, $0)) }
