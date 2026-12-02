@@ -20,7 +20,18 @@ struct DisplaysManagerView: View {
                     Text("Displays").font(.system(size: 34, weight: .medium, design: .serif))
                     Text("Choose one wallpaper for every screen or build a different atmosphere on each display.").font(.title3).foregroundStyle(.secondary)
                 }
-                Picker("Wallpaper mode", selection: Binding(get: { library.displayMode }, set: engine.setAssignmentMode)) {
+                Picker(
+                    "Wallpaper mode",
+                    selection: Binding(
+                        get: { library.displayMode },
+                        set: { newMode in
+                            // Keep this as an explicit closure. Passing the
+                            // MainActor-isolated method as a function value
+                            // triggers an IRGen crash in the Xcode 26.6 CI toolchain.
+                            engine.setAssignmentMode(newMode)
+                        }
+                    )
+                ) {
                     Text("Same on all displays").tag(DisplayAssignmentMode.sameOnAll)
                     Text("Different per display").tag(DisplayAssignmentMode.independent)
                 }.pickerStyle(.segmented).frame(maxWidth: 520)
